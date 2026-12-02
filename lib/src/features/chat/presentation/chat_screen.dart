@@ -950,6 +950,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // question and sends it for them, so a card demanding a tap first would
     // stand between them and the answer they followed the link for.
     if ((widget.initialMessage ?? '').trim().isNotEmpty) return false;
+    // The card's one job is the coins claim. With coins off (this build, or
+    // a server that has answered "off") there is nothing to claim, so there
+    // is no card and the visitor goes straight into the conversation.
+    if (!_coinsOnOffer(ref.read(coinWalletProvider).value)) return false;
     // A returning visitor who already holds coins has nothing to be invited
     // to: the card's one promise is the welcome claim, and a second tap to
     // reach a character they already know is a wasted step. They go straight
@@ -968,9 +972,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (ref.read(coinWalletProvider).value == null) {
       ref.read(coinWalletProvider.future).then((wallet) {
         if (!mounted || !_entryGateActive || _claimInFlight) return;
-        if (!_isReturningHolder(wallet)) return;
+        // Coins turned out to be off, or this is a returning holder: either
+        // way the card has nothing to offer, so it comes down by itself.
+        if (_coinsOnOffer(wallet) && !_isReturningHolder(wallet)) return;
         _claimThenOpen(_entryGateStartsOpening);
-      }, onError: (_) {});
+      }, onError: (_) {
+        // The wallet could not be read, so no claim can be promised.
+        if (!mounted || !_entryGateActive || _claimInFlight) return;
+        _claimThenOpen(_entryGateStartsOpening);
+      });
     }
     // The denominator for the low bar. Its duration_ms is time from arrival, so
     // this row also says how quickly the one tappable thing on the screen got
@@ -1021,6 +1031,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final shouldOpen = startOpening && _entryGateStartsOpening;
     await _claimThenOpen(shouldOpen);
   }
+
+  /// Whether there can be coins to claim: on in this build, and not switched
+  /// off by the server. A wallet still being read (null) counts as on: coins
+  /// are live in production and a first-time visitor has no cached wallet.
+  bool _coinsOnOffer(CoinWalletState? wallet) =>
+      AppConfig.coinsUiEnabled && (wallet == null || wallet.enabled);
 
   /// Someone who has been granted coins before, by the wallet's own record.
   /// Spent-out counts: they are still not new, and the welcome claim the card
@@ -4396,11 +4412,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               streakDays:
                   ref.read(coinWalletProvider).value?.streakDays ?? 0,
               onCollect: _dismissCoinClaim,
-              // Only where a purchase can actually happen; on web the link
-              // would lead to a store with nothing in it.
-              onGetMore: RevenueCatService.isSupported
-                  ? () => _openCoinStore(reopenSheet: false)
-                  : null,
             ),
           if (_entryGateActive)
             _EntryGate(
@@ -4410,20 +4421,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               imagePath: widget.characterImage,
               onEnter: () => _enterChat(),
               onOpenProfile: _openProfile,
-              // Same truth the chip and claim screen use: only promise coins
-              // when the server says the wallet is live — and not to arm b of
-              // the entry-cta experiment, which gets the original card while
-              // the tap still grants (the promise is the variable, never the
-              // coins; _enterChat deliberately does not consult the arm).
-              //
-              // A wallet still being checked (null) counts as live. Coins are
-              // on in production, and a first-time visitor has no cached
-              // wallet, so falling back while the read is in flight flashed
-              // "Tap to Talk" on nearly every first visit. Only a server that
-              // has answered "off" (or a read that failed) gets the old card.
-              coinsClaim: AppConfig.coinsUiEnabled &&
-                  (ref.watch(coinWalletProvider).value?.enabled ?? true) &&
-                  !AppConfig.coinsPromiseHeldBack(currentVariant()),
               scrollController: _entryGateScrollController,
             ),
         ],
@@ -4852,14 +4849,6 @@ class _EntryGate extends StatelessWidget {
   /// this widget only attaches it.
   final ScrollController? scrollController;
 
-  /// Whether to make the coins promise — "Tap to Claim Coins" and the claim
-  /// tagline — or fall back to the original "Tap to Talk" invitation. Gated on
-  /// the SAME wallet-enabled truth as the chip and the claim screen, so a dark
-  /// build (COIN_LEDGER off, wallet enabled:false) reverts to the pre-coins
-  /// card and never advertises a claim it cannot pay. The card, not just the
-  /// payoff, tracks the flag.
-  final bool coinsClaim;
-
   const _EntryGate({
     required this.name,
     required this.title,
@@ -4867,7 +4856,6 @@ class _EntryGate extends StatelessWidget {
     required this.imagePath,
     required this.onEnter,
     required this.onOpenProfile,
-    required this.coinsClaim,
     this.scrollController,
   });
 
@@ -5082,11 +5070,8 @@ class _EntryGate extends StatelessWidget {
                   // gone from characters.dart rather than sitting there
                   // uncalled.
                   Text(
-                    coinsClaim
-                        ? 'Claim your coins for the Greek-themed\n'
-                            'Mythos Live interactive story adventure'
-                        : '$name would like to talk to you,\n'
-                            'and understand your journey',
+                    'Claim your coins for the Greek-themed\n'
+                    'Mythos Live interactive story adventure',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.outfit(
                       color: AppTheme.inkColor.withOpacity(0.8),
@@ -5104,11 +5089,11 @@ class _EntryGate extends StatelessWidget {
                   // the only moving thing on an otherwise still screen.
                   _PulsingEnterButton(
                     onPressed: onEnter,
-                    // 'Tap to Claim Coins' only when coins are live; the
-                    // original 'Tap to Talk' otherwise, so a dark build does
-                    // not promise a claim. entry_tap's meaning changes when
-                    // this flips — compare funnel rates across the boundary.
-                    label: coinsClaim ? 'Tap to Claim Coins' : 'Tap to Talk',
+                    // The card only exists to hand over coins (see
+                    // _coinsOnOffer): with coins off there is no card, so
+                    // this never has to say anything else. "Tap to Talk" is
+                    // retired for good (Adam, 2 Dec 2026).
+                    label: 'Tap to Claim Coins',
                   ),
                   ],
                 ),

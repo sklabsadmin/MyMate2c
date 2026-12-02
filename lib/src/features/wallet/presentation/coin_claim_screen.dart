@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
@@ -14,8 +15,13 @@ import '../coin_wallet.dart';
 ///
 /// It covers the conversation completely and holds it: the same rule the entry
 /// card is built on — nothing is said to a screen nobody is looking at — so the
-/// character's opening does not play out behind a card the visitor has not
-/// dismissed yet.
+/// character's opening does not play out behind it.
+///
+/// It clears ITSELF (Adam, 2 Dec 2026): one tap claims the coins, the purse
+/// fills, and the conversation begins with no second button to press. A tap
+/// anywhere skips the rest of the celebration. There is deliberately no
+/// "Collect" or "Buy more coins" button here any more; the store is reached
+/// from the coin chip in the DM.
 class CoinClaimScreen extends StatefulWidget {
   /// What was just granted, in the order the server listed it.
   final List<CoinGrant> grants;
@@ -29,16 +35,15 @@ class CoinClaimScreen extends StatefulWidget {
   /// yesterday.
   final int streakDays;
 
-  /// Dismisses this screen and lets the conversation begin.
+  /// Dismisses this screen and lets the conversation begin. Called once:
+  /// when the celebration has played, or at a tap.
   final VoidCallback onCollect;
 
-  /// Opens the coin store. Optional (null where nothing can be bought, e.g.
-  /// web). Drawn as a real secondary button under "Collect and begin", not a
-  /// link: few people buy the moment they are handed free coins, but this is
-  /// the one screen every new player sees, so it is where they learn coins
-  /// can be bought — and the guaranteed two-tap path a tester or an App Store
-  /// reviewer needs to reach a purchase without first running a wallet dry.
-  final VoidCallback? onGetMore;
+  /// How long the finished celebration stays up before it clears itself.
+  static const Duration hold = Duration(milliseconds: 900);
+
+  /// The purse filling. See [_CoinClaimScreenState].
+  static const Duration fill = Duration(milliseconds: 2200);
 
   const CoinClaimScreen({
     super.key,
@@ -46,7 +51,6 @@ class CoinClaimScreen extends StatefulWidget {
     required this.balance,
     required this.onCollect,
     this.streakDays = 0,
-    this.onGetMore,
   });
 
   @override
@@ -65,16 +69,31 @@ class _CoinClaimScreenState extends State<CoinClaimScreen>
       // Long enough for the purse to visibly fill. The coins land across the
       // middle of it; the button is on screen throughout, so nobody is ever
       // waiting on the animation to leave.
-      duration: const Duration(milliseconds: 2200),
+      duration: CoinClaimScreen.fill,
     );
+    // Clears itself once the purse has filled and been seen. Timed, not
+    // chained to the animation, so reduce-motion (which shows everything at
+    // once) gets the same reading time.
+    _leave = Timer(CoinClaimScreen.fill + CoinClaimScreen.hold, _collect);
     // Started in initState rather than on a post-frame callback: this screen is
     // put up by the same setState that hides the entry card, so the first frame
     // it is built into is already the one the visitor sees.
     _controller.forward();
   }
 
+  Timer? _leave;
+  bool _collected = false;
+
+  void _collect() {
+    if (_collected) return;
+    _collected = true;
+    _leave?.cancel();
+    widget.onCollect();
+  }
+
   @override
   void dispose() {
+    _leave?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -100,7 +119,10 @@ class _CoinClaimScreenState extends State<CoinClaimScreen>
     final total = widget.grants.fold<int>(0, (sum, g) => sum + g.delta);
 
     return Positioned.fill(
-      child: Container(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _collect,
+        child: Container(
         key: const ValueKey('coin_claim_surface'),
         // Opaque at every stop, for the reason the entry card documents: a
         // translucent overlay lets the quick-reply strip and the message box
@@ -150,58 +172,6 @@ class _CoinClaimScreenState extends State<CoinClaimScreen>
                     ),
                   ),
                 ),
-                // The way forward, at the foot like the entry card's button;
-                // the store sits under it as the one alternative.
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: widget.onCollect,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: gold,
-                      // Ink on gold, never white: white on this gold is 2:1.
-                      // Same pairing the entry button uses.
-                      foregroundColor: AppTheme.inkColor,
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    child: Text(
-                      'Collect and begin',
-                      style: GoogleFonts.outfit(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                if (widget.onGetMore != null) ...[
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      key: const ValueKey('coin_claim_get_more'),
-                      onPressed: widget.onGetMore,
-                      icon: const Icon(Icons.add_circle_outline, size: 20),
-                      label: Text(
-                        'Buy more coins',
-                        style: GoogleFonts.outfit(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.primaryColor,
-                        side: const BorderSide(
-                            color: AppTheme.primaryColor, width: 1.5),
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 10),
                 Text(
                   'Balance: ${widget.balance}',
@@ -214,6 +184,7 @@ class _CoinClaimScreenState extends State<CoinClaimScreen>
               ],
             ),
           ),
+        ),
         ),
       ),
     );
