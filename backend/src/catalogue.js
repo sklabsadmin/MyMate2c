@@ -255,7 +255,7 @@ export const SERVER_CATALOGUE = {
     /// address (Adam, 2026-12-11): Mythos Live keeps no copy and no bucket,
     /// and has no binding or secret into TwinDM's Cloudflare resources. Only
     /// media.js mediaPayload reads this; nothing else names the domain.
-    mediaBase: "https://yourfriend.club/media",
+    mediaBase: "https://staging.yourfriend.club/media",
 
     /// Photos and stickers a personality may send in a chat reply, by
     /// character (backend/src/media.js). Only builds that send `x-media:

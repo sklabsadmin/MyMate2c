@@ -12,7 +12,7 @@ import {
 
 const USER = 'user_1700000000789';
 const KINDS = ['photo'];
-const BASE = 'https://yourfriend.club/media';
+const BASE = 'https://staging.yourfriend.club/media';
 
 function env() {
     const { env, db } = testEnv();

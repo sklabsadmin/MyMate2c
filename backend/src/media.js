@@ -3,7 +3,7 @@
 // sends", cut down to photos: no video, voice notes, gift clips or signed links.
 //
 // Mythos Live stores none of these files. They are TwinDM's public files, read
-// from catalogue.js `mediaBase` (https://yourfriend.club/media), which serves
+// from catalogue.js `mediaBase` (https://staging.yourfriend.club/media), which serves
 // them with Access-Control-Allow-Origin: * and a year-long immutable cache.
 // Mythos Live has no binding, secret or deploy path into TwinDM: a plain URL
 // is all it knows.

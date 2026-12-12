@@ -10,7 +10,7 @@ at `34ecbb6`. The TwinDM repo was only read; nothing in it was changed.
 - New `src/media.js`: a cut-down copy of TwinDM's "Choosing what a DM sends".
   It handles photos only and has no gifts, `after`, `fits`, video, audio or signing.
 - `src/catalogue.js`:
-  - `mediaBase: "https://yourfriend.club/media"`. This is the only place the domain is written.
+  - `mediaBase: "https://staging.yourfriend.club/media"`. This is the only place the domain is written.
   - `media.aphrodite`: 10 photos and 15 stickers, with the same ids and files as TwinDM.
   - `mediaProblems` is part of `catalogueProblems`.
   - Aphrodite's `style` has one new sentence: she sometimes sends a photo or a
@@ -60,8 +60,8 @@ These `when` lines were rewritten for the mentor persona. They differ from TwinD
 - `emoji_wink`: now "teasing someone about the person they so obviously like".
 - `emoji_heart`: now "good news about their love life, or about learning to love
   themselves". The phrase "truly sweet to you" was removed.
-- Still open: the ten photos have not been looked at. They are not in either repo, and their URLs
-  still return 404. Check them against the persona once they are uploaded.
+- Still open: the ten photos have not been looked at. They are not in either repo, but they
+  can now be opened on staging. Check them against the persona.
   `seaside_table` and `moonlit_balcony` are the ones to look at closely.
 
 ## What was run
@@ -74,22 +74,24 @@ These `when` lines were rewritten for the mentor persona. They differ from TwinD
 
 ## What could not be run
 - A real conversation end to end: a phone or web build talking to a deployed worker
-  and the real model. That needs the deploy below, and the files to exist.
-- The image loading itself on a device. Every Aphrodite URL still returns 404 on
-  2026-12-12. `https://yourfriend.club/media/characters/hua-mulan/avatar.jpg`
-  returns 200 with `Access-Control-Allow-Origin: *`, so the address works.
+  and the real model. That needs the deploy below, which has not happened.
+- The image loading itself on a device. All 25 files return 200 on
+  `staging.yourfriend.club` (checked 2026-12-12). They are not on `yourfriend.club`.
 
 ## Order for release
-1. **TwinDM uploads Aphrodite's files.** See TwinDM's
-   `docs/aphrodite-media-upload-2026-12-11.md`. Check with:
-   `curl -sI https://yourfriend.club/media/characters/aphrodite/photos/23.jpg`
+1. **Files: done, on staging.** The TwinDM session relayed Adam's decision of
+   2026-12-12 to take media from staging while live TwinDM is frozen. Check with:
+   `curl -sI https://staging.yourfriend.club/media/characters/aphrodite/photos/23.jpg`
 2. **Worker deploy.** This is safe before the app: old builds send no `x-media`.
    Deploy from the deploy thread on the Mac, not from a feature session.
 3. **App release.** Bump the version, then release on iOS, Android and web
    (`docs/RELEASE-CHECKLIST-2026-11-18.md`). For App Review: the app now loads
-   images from `yourfriend.club`, so mention it in the review notes.
+   images from `staging.yourfriend.club`, so mention it in the review notes.
 
 ## Risks
+- Staging is a test environment and can break briefly when TwinDM redeploys it.
+- The photo URL is saved in chat history, so photos already sent keep pointing at
+  staging even if `mediaBase` changes later. The files must stay there.
 - If TwinDM renames or removes one of these files, Mythos shows the label box
   with "Tap to try again".
 - Image requests from Mythos users are served and logged by TwinDM's worker.
