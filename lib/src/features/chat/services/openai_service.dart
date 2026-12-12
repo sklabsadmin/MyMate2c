@@ -8,6 +8,7 @@ import '../../../core/services/client_platform.dart';
 import '../../../core/services/device_identity.dart';
 import '../../../core/services/analytics.dart';
 import '../data/chat_prompt.dart';
+import '../presentation/dm_media.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class OpenAIService {
@@ -37,6 +38,11 @@ class OpenAIService {
   /// that reply it passes them to [acknowledgeGifts]; until then the worker
   /// treats the thanks as still owed and says it again next turn.
   List<String> lastThanked = const [];
+
+  /// Photos or stickers the worker sent with the last reply, already chosen
+  /// and ready to draw, in order (backend/src/media.js). Empty for every
+  /// character without a media list.
+  List<DmMedia> lastMedia = const [];
 
   /// Acknowledgements waiting to ride on the next request. Persisted, because
   /// the thanks was seen whether or not the app survives to the next send;
@@ -155,12 +161,19 @@ LANGUAGE: Respond ONLY in $_currentLanguage. All your messages must be in $_curr
     _conversationHistory.add({"role": "assistant", "content": trimmed});
   }
 
-  Future<String> sendMessage(String message, {Map<String, dynamic>? gift}) async {
+  /// [shownMedia]: the photo and sticker ids already in this chat, so the
+  /// worker never sends the same one twice.
+  Future<String> sendMessage(
+    String message, {
+    Map<String, dynamic>? gift,
+    List<String> shownMedia = const [],
+  }) async {
     lastSendSucceeded = false;
     lastFailureReason = null;
     lastLogId = null;
     lastWallet = null;
     lastThanked = const [];
+    lastMedia = const [];
     // 1. FILTER: Block translation requests locally (First line of defense)
     const badPatterns = ["translate", "翻译", "to zh"];
     if (badPatterns.any((p) => message.toLowerCase().contains(p))) {
@@ -186,7 +199,11 @@ LANGUAGE: Respond ONLY in $_currentLanguage. All your messages must be in $_curr
         if (gift != null) "gift": gift,
         // Thanks already seen for earlier gifts, so the worker stops owing
         // them. Settled below once a response shows the worker read them.
-        if (acks.isNotEmpty) "metadata": {"giftAcks": acks},
+        if (acks.isNotEmpty || shownMedia.isNotEmpty)
+          "metadata": {
+            if (acks.isNotEmpty) "giftAcks": acks,
+            if (shownMedia.isNotEmpty) "shownMedia": shownMedia,
+          },
       });
 
       // Generate HMAC Headers
@@ -217,6 +234,9 @@ LANGUAGE: Respond ONLY in $_currentLanguage. All your messages must be in $_curr
       if (_characterId != null && _characterId.isNotEmpty) {
         headers['x-character-id'] = _characterId;
       }
+      // What this build can draw, so the worker sends photos (and tells the
+      // model it may) only to apps that can show them.
+      headers['x-media'] = kDmMediaKinds.join(',');
       // A gift is a spend, and a claimed wallet spends only for the device
       // that holds its secret. Sent on every turn (harmless without a gift)
       // so the worker never has to guess whether this turn needed it.
@@ -271,6 +291,12 @@ LANGUAGE: Respond ONLY in $_currentLanguage. All your messages must be in $_curr
             lastThanked = [for (final id in thanked) '$id'];
           }
         }
+        if (data is Map<String, dynamic> && data['media'] is List) {
+          lastMedia = [
+            for (final raw in data['media'] as List)
+              if (DmMedia.fromJson(raw) case final m? when m.drawable) m,
+          ];
+        }
         final choices = data is Map<String, dynamic> ? data['choices'] : null;
         if (choices is! List || choices.isEmpty) {
           lastFailureReason = 'empty_response';
@@ -285,6 +311,16 @@ LANGUAGE: Respond ONLY in $_currentLanguage. All your messages must be in $_curr
             ? messageData['content']
             : null;
 
+        // The worker strips media tags; one that slips through (an older
+        // worker, a typo the worker did not recognise) never reaches a bubble.
+        if (responseText is String) responseText = stripMediaTags(responseText);
+
+        // A reply that was only a photo or sticker is words-free, not empty.
+        if ((responseText is! String || responseText.trim().isEmpty) &&
+            lastMedia.isNotEmpty) {
+          lastSendSucceeded = true;
+          return '';
+        }
         if (responseText is! String || responseText.trim().isEmpty) {
           lastFailureReason = 'empty_content';
           return _thinkingTroubleMessage(debugDetail: _responseErrorMessage(data));

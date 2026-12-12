@@ -72,6 +72,13 @@ class RemoteCatalogue {
   /// worker older than this field).
   final String? serverBuild;
 
+  /// Characters the worker can send photos and stickers for
+  /// (`media_characters`, backend/src/media.js). For them a "send me a
+  /// selfie" goes to the model, which answers with a real photo, instead of
+  /// the bundled portrait. Empty when never fetched: the portrait then
+  /// answers as before.
+  final Set<String> mediaCharacters;
+
   const RemoteCatalogue({
     this.characters = const [],
     this.hiddenCharacters = const {},
@@ -82,6 +89,7 @@ class RemoteCatalogue {
     this.nudges = const {},
     this.features = const {},
     this.serverBuild,
+    this.mediaCharacters = const {},
     this.minBuild = const {},
     this.updateUrl = const {},
     this.maintenance = false,
@@ -349,7 +357,12 @@ class RemoteCatalogue {
         ? rawBuild
         : null;
 
+    final mediaCharacters = _textList(json['media_characters'])
+        .where(_idPattern.hasMatch)
+        .toSet();
+
     return RemoteCatalogue(
+      mediaCharacters: Set.unmodifiable(mediaCharacters),
       minBuild: Map.unmodifiable(minBuild),
       updateUrl: Map.unmodifiable(updateUrl),
       maintenance: maintenance,
