@@ -50,7 +50,7 @@ at `34ecbb6`. The TwinDM repo was only read; nothing in it was changed.
 - New dependencies: `cached_network_image` and `flutter_cache_manager` (^3.4.1, the
   same as TwinDM). This regenerated `macos/Flutter/GeneratedPluginRegistrant.swift`.
 
-## Wording that needs Adam's OK
+## Reworded lines (approved by Adam, 2026-12-12)
 These `when` lines were rewritten for the mentor persona. They differ from TwinDM's.
 - `seaside_table`: now "asks what you like to eat, or tells you about a dinner or a
   date they are planning with someone". The line "across the table from them" was removed.
@@ -60,7 +60,7 @@ These `when` lines were rewritten for the mentor persona. They differ from TwinD
 - `emoji_wink`: now "teasing someone about the person they so obviously like".
 - `emoji_heart`: now "good news about their love life, or about learning to love
   themselves". The phrase "truly sweet to you" was removed.
-- The ten photos have not been looked at. They are not in either repo, and their URLs
+- Still open: the ten photos have not been looked at. They are not in either repo, and their URLs
   still return 404. Check them against the persona once they are uploaded.
   `seaside_table` and `moonlit_balcony` are the ones to look at closely.
 
