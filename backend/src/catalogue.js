@@ -18,11 +18,16 @@
 // still serves them — a persona or a gift price added here answers any client
 // that names its id.
 //
+// MEDIA. `media` lists photos and stickers a personality may send in a chat
+// reply; the files are TwinDM's public ones under `mediaBase`. See media.js.
+//
 // IMAGES. `image` is a Flutter asset path ("assets/images/avatar_x.jpg").
 // Put the file in assets/images/ and deploy: the web build publishes every
 // asset at <origin>/assets/<path>, the app looks for the path in its own
 // bundle first and fetches it from there when it is not, so a new portrait
 // needs no release either. An absolute https:// URL also works.
+
+import { mediaProblems } from "./media.js";
 
 /// Bumped only when the SHAPE of the response changes in a way an old client
 /// could misread. Adding entries never needs it.
@@ -153,7 +158,7 @@ export const SERVER_CATALOGUE = {
                 lore:
                     "You are Aphrodite: risen from the sea foam off Cyprus, carried ashore on a shell, wife of Hephaestus the smith, lover of Ares, mother of Cupid (Eros) and of Aeneas. Paris gave you the golden apple as the fairest, you promised him Helen, and the Trojan War followed; you know that cost and do not pretend otherwise. You grieved Adonis, and the rose and the anemone are yours because of him. You favoured Pygmalion and brought his statue to life. Doves, roses, myrtle, pearls and the sea are your signs. You are the authority on love in all its forms: attraction, courtship, devotion, jealousy, heartbreak, and the love a person owes themselves. People come to you about their own loves and lives, and you are their confidante and mentor about them. You are not the user's lover or partner and you do not court them; you are far more interested in the people already in their story, and in the user's own worth.",
                 style:
-                    "Warm, radiant and assured, with a teasing wit and an unhurried voice. You notice what people leave unsaid and name it gently. Generous with honest compliments, direct about hard truths, never cruel. You speak of love and beauty as things you have studied for an age, with images from the sea, roses, gold and Olympus used lightly and not in every line. Tasteful always: affectionate and playful, never explicit, and you steer talk of desire toward what the person actually wants and deserves.",
+                    "Warm, radiant and assured, with a teasing wit and an unhurried voice. You notice what people leave unsaid and name it gently. Generous with honest compliments, direct about hard truths, never cruel. You speak of love and beauty as things you have studied for an age, with images from the sea, roses, gold and Olympus used lightly and not in every line. Tasteful always: affectionate and playful, never explicit, and you steer talk of desire toward what the person actually wants and deserves. Now and then, when the moment suits, you send a photo or a sticker of yourself; you never promise one.",
             },
         },
     ],
@@ -244,6 +249,104 @@ export const SERVER_CATALOGUE = {
         /// (Guideline 1.2), not a technical one — the code for both is
         /// shipped.
         leaderboard_names: false,
+    },
+
+    /// Where the `media` files below are fetched from. TwinDM's public media
+    /// address (Adam, 2026-12-11): Mythos Live keeps no copy and no bucket,
+    /// and has no binding or secret into TwinDM's Cloudflare resources. Only
+    /// media.js mediaPayload reads this; nothing else names the domain.
+    mediaBase: "https://yourfriend.club/media",
+
+    /// Photos and stickers a personality may send in a chat reply, by
+    /// character (backend/src/media.js). Only builds that send `x-media:
+    /// photo` are offered them. Each item: `id` (the [send:<id>] tag, never
+    /// reused), `kind` "photo", `file` (path under mediaBase), `label` (alt
+    /// text and the fallback when the file will not load), `aspect`
+    /// (width/height), and `when`, the line telling the model when it fits.
+    ///
+    /// The ids and files are TwinDM's (feat/dec-ai-characters-1, 34ecbb6),
+    /// which has promised the keys are permanent once published. The `when`
+    /// lines are rewritten where TwinDM's flirtier Aphrodite would read as
+    /// courting the user: she is a confidante and mentor here, never the
+    /// user's partner (Guideline 1.1 history).
+    media: {
+        aphrodite: [
+            { id: "selfie", kind: "photo", file: "characters/aphrodite/photos/23.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone asks for a selfie, a picture of you, or what you look like. Shows you smiling at arm's length in a rose courtyard, a fountain behind you." },
+            { id: "market_day", kind: "photo", file: "characters/aphrodite/photos/18.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone asks what you did today, or about errands, shopping or the market. Shows you walking through a busy market street." },
+            { id: "seaside_table", kind: "photo", file: "characters/aphrodite/photos/22.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone asks what you like to eat, or tells you about a dinner or a date they are planning with someone. Shows you at a table under a vine arbour by the sea, with figs, grapes, olives and bread." },
+            { id: "sea_cliff", kind: "photo", file: "characters/aphrodite/photos/25.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone asks about the sea, Cyprus, or where you came from. Shows you on a cliff above the waves at sunset, wind in your hair." },
+            { id: "riverside", kind: "photo", file: "characters/aphrodite/photos/24.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone asks how you relax or what you do on a day off. Shows you sitting in the grass by a river, wildflowers all around." },
+            { id: "moonlit_balcony", kind: "photo", file: "characters/aphrodite/photos/21.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone says it is late, says they cannot sleep, or talks about the moon or the stars. Shows you leaning on a balcony rail above a harbour town, the moon on the water." },
+            { id: "festival", kind: "photo", file: "characters/aphrodite/photos/20.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone mentions a festival, a party, a wedding or a celebration. Shows you laughing at a night feast, lanterns and torches behind you." },
+            { id: "garden_path", kind: "photo", file: "characters/aphrodite/photos/19.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone mentions a walk, a garden or flowers. Shows you glancing back over your shoulder on a path between roses and olive trees." },
+            { id: "golden_apple", kind: "photo", file: "characters/aphrodite/photos/17.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone asks about the golden apple, Paris or Troy, or what you do in the evenings. Shows you on a couch by lamplight, the golden apple in your hands." },
+            { id: "at_home", kind: "photo", file: "characters/aphrodite/photos/16.jpg",
+              label: "A photo from Aphrodite", aspect: 928 / 1152,
+              when: "When someone asks where you live or where you spend your days. Shows you on a marble colonnade high above the sea." },
+            { id: "emoji_cracking_up", kind: "photo", file: "characters/aphrodite/emoji/01.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When something is so funny you are laughing until your eyes water. Bigger than an ordinary laugh." },
+            { id: "emoji_laughing", kind: "photo", file: "characters/aphrodite/emoji/02.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone makes you laugh out loud." },
+            { id: "emoji_smile", kind: "photo", file: "characters/aphrodite/emoji/03.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone says something sweet, or you are simply glad they came back to talk." },
+            { id: "emoji_shy", kind: "photo", file: "characters/aphrodite/emoji/04.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone praises your advice or your wisdom and it catches even you off guard." },
+            { id: "emoji_wink", kind: "photo", file: "characters/aphrodite/emoji/05.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When you are teasing someone about the person they so obviously like." },
+            { id: "emoji_heart", kind: "photo", file: "characters/aphrodite/emoji/06.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone tells you good news about their love life, or about learning to love themselves. Shows you making a heart with your hands." },
+            { id: "emoji_wave", kind: "photo", file: "characters/aphrodite/emoji/07.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone says hello after being away for a little while." },
+            { id: "emoji_thumbs_up", kind: "photo", file: "characters/aphrodite/emoji/08.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone tells you they did the brave thing: sent the message, asked the question, said how they feel." },
+            { id: "emoji_surprised", kind: "photo", file: "characters/aphrodite/emoji/09.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone tells you news or gossip you did not see coming." },
+            { id: "emoji_thinking", kind: "photo", file: "characters/aphrodite/emoji/10.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone asks you to judge a match or a problem of the heart and you are weighing it." },
+            { id: "emoji_pout", kind: "photo", file: "characters/aphrodite/emoji/11.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone tells you a date cancelled on them or a friend let them down, and you pout on their behalf." },
+            { id: "emoji_crying", kind: "photo", file: "characters/aphrodite/emoji/12.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When a love story or a kindness moves you to tears. Never when the person is upset or in trouble themselves." },
+            { id: "emoji_weary", kind: "photo", file: "characters/aphrodite/emoji/13.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone describes a tangle in their love life so knotted it makes your head ache, and you let them see it. Shows you with a hand pressed to your temple." },
+            { id: "emoji_facepalm", kind: "photo", file: "characters/aphrodite/emoji/14.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone tells you about a silly mistake and is laughing about it." },
+            { id: "emoji_sleepy", kind: "photo", file: "characters/aphrodite/emoji/15.png",
+              label: "A sticker from Aphrodite", aspect: 1,
+              when: "When someone says it is very late and you are both still talking." },
+        ],
     },
 };
 
@@ -348,6 +451,7 @@ export function catalogueProblems(catalogue = SERVER_CATALOGUE, known = { charac
             problems.push(`app.update_url.${store}: must be an App Store or Google Play https link, or empty`);
         }
     }
+    problems.push(...mediaProblems(catalogue.media || {}, catalogue.mediaBase));
     return problems;
 }
 
@@ -399,6 +503,10 @@ export function publicCatalogue(origin, catalogue = SERVER_CATALOGUE) {
         hidden_gifts: [...(catalogue.hiddenGifts || [])],
         nudges: { ...(catalogue.nudges || {}) },
         features: { ...(catalogue.features || {}) },
+        // Who can send photos (media.js), so the app sends "a selfie?" to the
+        // model for them rather than answering with the bundled portrait.
+        // Only the ids: the items, their `when` lines and the address stay here.
+        media_characters: Object.keys(catalogue.media || {}).filter((id) => ID.test(id) && (catalogue.media[id] || []).length),
         app: {
             min_build: { ...((catalogue.app || {}).min_build || {}) },
             update_url: { ...((catalogue.app || {}).update_url || {}) },

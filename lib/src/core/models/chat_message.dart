@@ -18,6 +18,13 @@ class ChatMessage {
   /// still shows what was given.
   final String? giftAsset;
 
+  /// A photo or sticker the worker sent (backend/src/media.js), exactly as it
+  /// arrived: { id, kind, url, label, aspect }. Kept as a map, not a DmMedia,
+  /// so this model stays free of widget code; dm_media.dart parses it. When
+  /// set, the bubble is the image and [text] is its accessibility label.
+  /// Persisted, so the photo is still there when the chat is reopened.
+  final Map<String, dynamic>? media;
+
   ChatMessage({
     required this.id,
     required this.text,
@@ -26,6 +33,7 @@ class ChatMessage {
     this.isSystem = false,
     this.imageAsset,
     this.giftAsset,
+    this.media,
   });
 
   Map<String, dynamic> toJson() {
@@ -37,6 +45,7 @@ class ChatMessage {
       'isSystem': isSystem,
       if (imageAsset != null) 'imageAsset': imageAsset,
       if (giftAsset != null) 'giftAsset': giftAsset,
+      if (media != null) 'media': media,
     };
   }
 
@@ -49,6 +58,9 @@ class ChatMessage {
       isSystem: json['isSystem'] ?? false,
       imageAsset: json['imageAsset'] as String?,
       giftAsset: json['giftAsset'] as String?,
+      media: json['media'] is Map
+          ? Map<String, dynamic>.from(json['media'] as Map)
+          : null,
     );
   }
 }

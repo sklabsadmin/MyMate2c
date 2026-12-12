@@ -32,6 +32,7 @@ enum DeliveryOrigin {
   idleNudge('idle_nudge'),
   portrait('portrait'),
   giftReward('gift_reward'),
+  serverMedia('server_media'),
   localFallback('local_fallback'),
   systemBanner('system_banner'),
   user('user');

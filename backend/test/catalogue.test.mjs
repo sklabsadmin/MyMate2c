@@ -296,7 +296,7 @@ test('publicCatalogue of an empty catalogue is empty, not missing keys', () => {
     });
     assert.deepEqual(empty, {
         schema: 1, characters: [], hidden_characters: [], order: {}, gifts: [], hidden_gifts: [], nudges: {},
-        features: {},
+        features: {}, media_characters: [],
         app: { min_build: {}, update_url: {}, maintenance: false, maintenance_message: '' },
     });
 });

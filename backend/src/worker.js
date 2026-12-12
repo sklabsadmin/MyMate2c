@@ -18,6 +18,15 @@ import {
     featureOn,
 } from "./catalogue.js";
 import {
+    clientMediaKinds,
+    shownMediaIds,
+    mediaFor,
+    mediaPromptNote,
+    mediaReminder,
+    takeTaggedMedia,
+    mediaPayload,
+} from "./media.js";
+import {
     leaderboards,
     leaderboardSummary,
     setDisplayName,
@@ -2315,6 +2324,27 @@ export default {
                 }
             }
 
+            // Photos and stickers (backend/src/media.js): what this client can
+            // draw, what this chat has already shown, and this character's
+            // list. Builds without the x-media header get none of this and
+            // behave exactly as before, as does every character without a list.
+            const mediaKinds = clientMediaKinds(request);
+            const mediaShown = shownMediaIds(bodyMetadata);
+            const mediaItems = mediaKinds.length ? mediaFor(SERVER_CATALOGUE, metadata.characterId) : [];
+            const mediaNote = mediaItems.length ? mediaPromptNote(mediaItems, mediaShown, mediaKinds) : null;
+            if (mediaNote) relationshipNotes.push(mediaNote);
+            // Mid-prompt the model mostly ignores the list (TwinDM, 2026-11-30:
+            // media for 3 of 17 messages that fitted an item), so a one-line
+            // reminder rides beside the user's latest message. Not on a gift
+            // turn, whose thanks is the point of the reply.
+            if (mediaNote && !giftApplied && Array.isArray(outboundMessages)) {
+                const at = outboundMessages.map((m) => m && m.role).lastIndexOf("user");
+                if (at !== -1 && typeof outboundMessages[at].content === "string") {
+                    outboundMessages = outboundMessages.map((m, i) => i === at
+                        ? { ...m, content: `${m.content}\n\n[${mediaReminder()}]` } : m);
+                }
+            }
+
             // 4. Generate the reply. Which engine handles this is decided purely by
             // metadata.characterId against CHARACTER_ENGINES (server-side config) —
             // everything above this point (auth, validation, rate limiting) is
@@ -2463,9 +2493,21 @@ export default {
             // The wallet block rides the same way, and only when there is one —
             // absent means "feature not in play", the same only-present-when-
             // worth-noticing rule as delivery's stored:false marker.
-            const outgoing = responseData && typeof responseData === "object" && !Array.isArray(responseData)
+            let outgoing = responseData && typeof responseData === "object" && !Array.isArray(responseData)
                 ? { ...responseData, log_id: requestId, ...(wallet ? { wallet } : {}) }
                 : responseData;
+
+            // A photo or sticker for this turn: the tag the reply ended with,
+            // stripped from the outgoing copy only (the log keeps what the
+            // model actually wrote). At most one, never one already shown.
+            if (responseOk && mediaKinds.length && outgoing && Array.isArray(outgoing.choices)) {
+                const msg = outgoing.choices[0] && outgoing.choices[0].message;
+                if (msg && typeof msg.content === "string") {
+                    const tagged = takeTaggedMedia(msg.content, mediaItems, mediaShown, mediaKinds);
+                    outgoing = { ...outgoing, choices: [{ ...outgoing.choices[0], message: { ...msg, content: tagged.text } }, ...outgoing.choices.slice(1)] };
+                    if (tagged.item) outgoing.media = [mediaPayload(tagged.item, SERVER_CATALOGUE.mediaBase)];
+                }
+            }
 
             return new Response(JSON.stringify(outgoing), {
                 status: responseStatus,
@@ -4180,7 +4222,7 @@ function corsHeaders(request) {
         // at all (preflight rejects it), so the tester drops the header to make
         // the request work and their traffic lands in the analytics tables —
         // which is how a "browsertest" user id got into conversation_logs.
-        "Access-Control-Allow-Headers": "Content-Type, Authorization, x-signature, x-timestamp, x-user-id, x-chat-id, x-scenario, x-language, x-character-id, x-visit-id, x-client-platform, x-synthetic-test, x-wallet-claim",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization, x-signature, x-timestamp, x-user-id, x-chat-id, x-scenario, x-language, x-character-id, x-visit-id, x-client-platform, x-synthetic-test, x-wallet-claim, x-media",
         "Vary": "Origin",
     };
 }
@@ -4882,6 +4924,8 @@ const DELIVERY_ORIGINS = [
     // different ways, and the whole point of this column is to be able to
     // tell what a bubble was when asking whether it arrived.
     "gift_reward",
+    // A photo or sticker the worker attached to a reply (media.js).
+    "server_media",
     "local_fallback", "system_banner", "user",
 ];
 

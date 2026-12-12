@@ -60,6 +60,8 @@ dependencies:
   # see lib/src/core/services/auth_service.dart and backend/src/identity.js.
   google_sign_in: ^7.2.0
   sign_in_with_apple: ^8.2.0
+  cached_network_image: ^3.4.1
+  flutter_cache_manager: ^3.4.1
 
 dev_dependencies:
   flutter_test:

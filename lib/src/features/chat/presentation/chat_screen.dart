@@ -18,6 +18,7 @@ import '../../../core/services/chime.dart';
 import '../../../core/services/delivery_log.dart';
 import '../../../core/presentation/seen_detector.dart';
 import '../services/openai_service.dart';
+import 'dm_media.dart';
 import '../../../core/data/character_profiles.dart';
 import '../../../core/data/characters.dart';
 import '../../../core/data/remote_catalogue.dart';
@@ -3605,8 +3606,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // give — every character in the roster does today, but if one ever does
     // not, this falls through to the normal AI reply below instead of doing
     // nothing, and "what do you look like?" still gets answered in character.
+    //
+    // Not for a personality with her own photos on the worker (catalogue.js
+    // `media`, listed in media_characters): there the question goes to the
+    // model, which answers with a real selfie, so she never sends both.
     final portrait = widget.characterImage;
-    if (_wantsPhoto(text) && portrait != null && portrait.isNotEmpty) {
+    final hasServerMedia =
+        RemoteCatalogue.current.mediaCharacters.contains(widget.characterId);
+    if (!hasServerMedia &&
+        _wantsPhoto(text) &&
+        portrait != null &&
+        portrait.isNotEmpty) {
       await _sendPortrait(portrait);
       return;
     }
@@ -3627,7 +3637,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // the indicator.
     if (ai == null) return;
 
-    final responseText = await ai.sendMessage(text, gift: gift);
+    final responseText = await ai.sendMessage(
+      text,
+      gift: gift,
+      shownMedia: _shownMediaIds(),
+    );
 
     if (!mounted) return;
 
@@ -3725,8 +3739,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // Complex Characters' cleanup pass formats replies as blank-line
     // separated paragraphs — show each as its own bubble, paced out like a
     // real conversation rather than dumping the whole reply at once.
-    final bubbles = _splitIntoBubbles(responseText);
-    if (bubbles.isEmpty) {
+    // A photo or sticker the worker chose (media.js) is drawn after the words,
+    // below. Any media tag that slipped through is removed, never shown.
+    final serverMedia = ai.lastMedia;
+    final bubbles = _splitIntoBubbles(stripMediaTags(responseText));
+    if (bubbles.isEmpty && serverMedia.isEmpty) {
       setState(() => _isTyping = false);
       _refocusInput();
       _startIdleTimer();
@@ -3835,6 +3852,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       await _sendGiftReward(reward);
       if (!mounted) return;
     }
+    for (final media in serverMedia) {
+      await _sendServerMedia(media);
+      if (!mounted) return;
+    }
 
     // Reply finished — this is a pause point in the same sense the script's
     // are, so move the strip on to the next set of questions. Done here rather
@@ -3846,6 +3867,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // counting down to a nudge if they go quiet.
     _refocusInput();
     _startIdleTimer();
+  }
+
+  /// Photo and sticker ids already in this chat, so the worker never sends
+  /// the same one twice.
+  List<String> _shownMediaIds() => [
+        for (final m in _messages)
+          if (m.media?['id'] case final String id) id,
+      ];
+
+  /// A photo or sticker the worker chose: a typing beat, then the image.
+  Future<void> _sendServerMedia(DmMedia media) async {
+    if (!mounted) return;
+    setState(() => _isTyping = true);
+    await Future.delayed(const Duration(milliseconds: 1100));
+    if (!mounted) return;
+    setState(() => _isTyping = false);
+    _addMessage(
+      ChatMessage(
+        id: 'media_${DateTime.now().millisecondsSinceEpoch}',
+        text: media.label,
+        isUser: false,
+        timestamp: DateTime.now(),
+        media: media.toJson(),
+      ),
+      origin: DeliveryOrigin.serverMedia,
+    );
   }
 
   /// Loose on purpose: this only ever gates a free, harmless canned reply
@@ -5927,6 +5974,19 @@ class _ChatBubble extends StatelessWidget {
     final theme = Theme.of(context);
     final isUser = message.isUser;
     final gap = groupedWithNext ? _gapWithinTurn : _gapBetweenTurns;
+
+    // A photo or sticker the worker sent (dm_media.dart): the image itself,
+    // fetched from its URL. message.text stays as the label.
+    final dmMedia = DmMedia.fromJson(message.media);
+    if (dmMedia != null) {
+      return dmMediaBubble(
+        context,
+        dmMedia,
+        isUser: isUser,
+        bottomGap: gap,
+        borderColor: AppTheme.hairlineColor,
+      );
+    }
 
     // A portrait the character "sent". Rendered as the image itself in a
     // rounded frame rather than inside a text bubble, so it reads as a shared
