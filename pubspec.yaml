@@ -62,6 +62,8 @@ dependencies:
   sign_in_with_apple: ^8.2.0
   cached_network_image: ^3.4.1
   flutter_cache_manager: ^3.4.1
+  # Clips a personality sends in chat (dm_media.dart).
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:
@@ -73,6 +75,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  # Lets dm_media_test.dart stand in for the real player.
+  video_player_platform_interface: ^6.2.0
   flutter_launcher_icons: ^0.14.1
   flutter_native_splash: ^2.4.0
 
