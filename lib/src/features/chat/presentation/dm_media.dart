@@ -93,7 +93,7 @@ class DmMedia {
 /// The bubble for [media], sized for a chat column: a framed photo or clip, or
 /// a small unframed sticker. [isUser] only picks the side the tail is on. A
 /// clip plays by itself (muted) only when it was [sentAt] less than a minute
-/// ago; one reopened from history waits for a tap.
+/// ago; one reopened from history waits for a tap, and is not loaded until then.
 Widget dmMediaBubble(
   BuildContext context,
   DmMedia media, {
@@ -231,11 +231,14 @@ class _DmPhotoViewState extends State<DmPhotoView> {
 
 /// A clip that shows its poster, starts muted, and goes back to a play button
 /// when it ends. Tap to play, pause or replay. A clip with sound gets a
-/// speaker button; turning it on restarts from the top so the music is heard
-/// from the beginning.
+/// speaker button; turning it on restarts from the top so what she says is
+/// heard from the beginning.
 ///
-/// A clip that will not load keeps its poster and play button; a tap loads it
-/// again. (TwinDM's copy spins forever on that tap.)
+/// Three things differ from TwinDM's copy. A clip that is not autoplayed is
+/// not loaded until it is tapped, so scrolling through history downloads
+/// nothing and holds no decoder. A clip that fails, while loading or part way
+/// through, goes back to its poster and play button, and a tap loads it again
+/// (TwinDM's spins forever). And sound on always restarts the clip.
 class DmVideoView extends StatefulWidget {
   final DmMedia media;
   final bool autoplay;
@@ -250,9 +253,9 @@ class _DmVideoViewState extends State<DmVideoView> {
   /// the window. A squarer clip gets a little more.
   double get _width => widget.media.aspect > 0.8 ? 260 : 220;
 
-  late VideoPlayerController _controller;
+  /// Null until the clip is first wanted, and again after it has failed.
+  VideoPlayerController? _controller;
   bool _ready = false;
-  bool _failed = false;
   bool _startWhenReady = false;
   bool _playing = false;
   bool _soundOn = false;
@@ -260,8 +263,10 @@ class _DmVideoViewState extends State<DmVideoView> {
   @override
   void initState() {
     super.initState();
-    _startWhenReady = widget.autoplay;
-    _load();
+    if (widget.autoplay) {
+      _startWhenReady = true;
+      _load();
+    }
   }
 
   void _load() {
@@ -279,74 +284,95 @@ class _DmVideoViewState extends State<DmVideoView> {
       if (_startWhenReady) _play();
     }).catchError((Object e) {
       debugPrint('DmVideoView: ${widget.media.url} failed to load: $e');
-      if (!mounted || controller != _controller) return;
-      setState(() {
-        _failed = true;
-        _startWhenReady = false;
-      });
+      if (controller == _controller) _unload();
     });
   }
 
-  /// Plays as soon as the clip is ready, loading it again if it failed.
-  void _playWhenReady() {
-    setState(() => _startWhenReady = true);
-    if (!_failed) return;
-    _failed = false;
-    _controller.removeListener(_onTick);
-    _controller.dispose();
-    _load();
+  /// Drops the player and goes back to the poster and play button.
+  void _unload() {
+    final controller = _controller;
+    _controller = null;
+    controller?.removeListener(_onTick);
+    controller?.dispose();
+    if (!mounted) return;
+    setState(() {
+      _ready = false;
+      _playing = false;
+      _startWhenReady = false;
+    });
   }
 
   void _onTick() {
-    final playing = _controller.value.isPlaying;
-    if (playing != _playing && mounted) {
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+    final value = controller.value;
+    if (value.hasError && _ready) {
+      // Failed part way through (the connection dropped). Not disposed from
+      // inside its own notification.
+      debugPrint('DmVideoView: ${widget.media.url} failed: ${value.errorDescription}');
+      scheduleMicrotask(() {
+        if (controller == _controller) _unload();
+      });
+      return;
+    }
+    if (value.isPlaying != _playing) {
       setState(() {
-        _playing = playing;
-        if (playing) _startWhenReady = false;
+        _playing = value.isPlaying;
+        if (_playing) _startWhenReady = false;
       });
     }
   }
 
   void _play() {
-    final v = _controller.value;
+    final controller = _controller;
+    if (controller == null) return;
+    final v = controller.value;
     if (v.position >= v.duration - const Duration(milliseconds: 100)) {
-      _controller.seekTo(Duration.zero);
+      controller.seekTo(Duration.zero);
     }
-    _controller.play();
+    controller.play();
+  }
+
+  /// Plays now if the clip is loaded, otherwise as soon as it is, loading it
+  /// first if need be.
+  void _start({bool fromTop = false}) {
+    final controller = _controller;
+    if (controller != null && _ready) {
+      if (fromTop) controller.seekTo(Duration.zero);
+      _play();
+      return;
+    }
+    setState(() => _startWhenReady = true);
+    if (controller == null) _load();
   }
 
   void _toggle() {
-    if (!_ready) {
-      _playWhenReady();
-    } else if (_controller.value.isPlaying) {
-      _controller.pause();
+    final controller = _controller;
+    if (controller != null && _ready && controller.value.isPlaying) {
+      controller.pause();
     } else {
-      _play();
+      _start();
     }
   }
 
   void _toggleSound() {
     final on = !_soundOn;
     setState(() => _soundOn = on);
-    _controller.setVolume(on ? 1 : 0);
-    if (on && _ready && !_controller.value.isPlaying) {
-      _controller.seekTo(Duration.zero);
-      _controller.play();
-    } else if (on && !_ready) {
-      _playWhenReady();
-    }
+    _controller?.setVolume(on ? 1 : 0);
+    if (on) _start(fromTop: true);
   }
 
   @override
   void dispose() {
-    _controller.removeListener(_onTick);
-    _controller.dispose();
+    _controller?.removeListener(_onTick);
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final poster = widget.media.poster;
+    final controller = _controller;
     return GestureDetector(
       onTap: _toggle,
       child: SizedBox(
@@ -365,7 +391,7 @@ class _DmVideoViewState extends State<DmVideoView> {
                 )
               else
                 const ColoredBox(color: Colors.black),
-              if (_ready) VideoPlayer(_controller),
+              if (_ready && controller != null) VideoPlayer(controller),
               if (!_playing && !_startWhenReady)
                 Center(child: _roundIcon(Icons.play_arrow_rounded, 56, 36)),
               if (_startWhenReady && !_ready)

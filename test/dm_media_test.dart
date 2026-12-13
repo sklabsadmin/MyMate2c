@@ -2,6 +2,8 @@
 // parsing what the worker sends, keeping it on the message across a restart,
 // and never letting a [send:...] tag reach a bubble.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
@@ -113,21 +115,37 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('from history waits for a tap', (tester) async {
+    testWidgets('from history is not even loaded until it is tapped', (tester) async {
       await show(tester, autoplay: false);
-      expect(video.plays, 0);
+      expect(video.created, 0);
       await tester.tap(find.byIcon(Icons.play_arrow_rounded));
       await tester.pump();
+      await tester.pump();
+      expect(video.created, 1);
       expect(video.plays, 1);
+      expect(video.volume, 0);
       await close(tester);
     });
 
-    testWidgets('gets sound from the speaker button', (tester) async {
+    testWidgets('restarts from the top when sound is turned on', (tester) async {
       await show(tester, autoplay: true);
       await tester.tap(find.byIcon(Icons.volume_off_rounded));
       await tester.pump();
       expect(video.volume, 1);
+      expect(video.seeks.last, Duration.zero);
+      expect(video.plays, 2);
       expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('from history can be started with sound', (tester) async {
+      await show(tester, autoplay: false);
+      await tester.tap(find.byIcon(Icons.volume_off_rounded));
+      await tester.pump();
+      await tester.pump();
+      expect(video.created, 1);
+      expect(video.volume, 1);
+      expect(video.plays, 1);
       await close(tester);
     });
 
@@ -135,12 +153,29 @@ void main() {
       video.fail = true;
       await show(tester, autoplay: true);
       expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
       video.fail = false;
       await tester.tap(find.byIcon(Icons.play_arrow_rounded));
       await tester.pump();
       await tester.pump();
       expect(video.created, 2);
       expect(video.plays, 1);
+      await close(tester);
+    });
+
+    testWidgets('that breaks part way through goes back to a play button', (tester) async {
+      await show(tester, autoplay: true);
+      expect(video.plays, 1);
+      video.events.addError(PlatformException(code: 'VideoError', message: 'lost'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+      await tester.pump();
+      await tester.pump();
+      expect(video.created, 2);
+      expect(video.plays, 2);
+      expect(video.disposed, 1, reason: 'the broken player was let go');
       await close(tester);
     });
   });
@@ -212,20 +247,34 @@ class _FakeVideo extends VideoPlayerPlatform {
   bool fail = false;
   int created = 0;
   int plays = 0;
+  int disposed = 0;
   double? volume;
+  final List<Duration> seeks = [];
+
+  /// The events of the player made last; a test can add an error to it.
+  late StreamController<VideoEvent> events;
 
   @override
   Future<void> init() async {}
   @override
   Future<int?> createWithOptions(VideoCreationOptions options) async => ++created;
   @override
-  Stream<VideoEvent> videoEventsFor(int playerId) => fail
-      ? Stream.error(PlatformException(code: 'VideoError', message: '404'))
-      : Stream.value(VideoEvent(
-          eventType: VideoEventType.initialized,
-          duration: const Duration(seconds: 5),
-          size: const Size(720, 1280),
-        ));
+  Stream<VideoEvent> videoEventsFor(int playerId) {
+    // onCancel gives cancel() a future from the test's zone; without it the
+    // controller's dispose never finishes under the test clock.
+    events = StreamController<VideoEvent>(onCancel: () async {});
+    if (fail) {
+      events.addError(PlatformException(code: 'VideoError', message: '404'));
+    } else {
+      events.add(VideoEvent(
+        eventType: VideoEventType.initialized,
+        duration: const Duration(seconds: 5),
+        size: const Size(720, 1280),
+      ));
+    }
+    return events.stream;
+  }
+
   @override
   Future<void> play(int playerId) async => plays++;
   @override
@@ -241,11 +290,11 @@ class _FakeVideo extends VideoPlayerPlatform {
   @override
   Future<void> setAllowBackgroundPlayback(bool allow) async {}
   @override
-  Future<void> seekTo(int playerId, Duration position) async {}
+  Future<void> seekTo(int playerId, Duration position) async => seeks.add(position);
   @override
   Future<Duration> getPosition(int playerId) async => Duration.zero;
   @override
-  Future<void> dispose(int playerId) async {}
+  Future<void> dispose(int playerId) async => disposed++;
   @override
   Widget buildViewWithOptions(VideoViewOptions options) => const SizedBox();
 }
