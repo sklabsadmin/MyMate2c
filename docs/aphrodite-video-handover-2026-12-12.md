@@ -7,9 +7,13 @@ ported from TwinDM's `dm_media.dart`.
 ## What changed
 - **App:** new dependency `video_player` ^2.14.1. The app now sends
   `x-media: photo,video`. `DmVideoView` shows the poster, plays a clip that has
-  just arrived (muted), waits for a tap on one from history, and has a speaker
-  button when the clip has sound. Unlike TwinDM's, a clip that failed to load
-  is loaded again on a tap.
+  just arrived (muted), and has a speaker button when the clip has sound.
+  After a review on 2026-12-13 it differs from TwinDM's in three ways:
+  - A clip from history is not loaded until it is tapped (TwinDM's downloads
+    every clip that scrolls into view).
+  - A clip that fails, while loading or part way through, goes back to its
+    poster and play button, and a tap loads it again.
+  - Turning sound on restarts the clip, so her line is heard from the start.
 - **Worker:** `media.js` accepts `kind: "video"` (an .mp4 with a poster) and
   sends `poster` and `sound`. No migration, secret or wrangler var.
 - **Catalogue:** 9 of TwinDM's 12 everyday Aphrodite clips. Her persona's style
@@ -23,10 +27,11 @@ ported from TwinDM's `dm_media.dart`.
   signs. Voice notes: not ported.
 
 ## What was run
-- `npm test` 272 pass, `flutter test` 205 pass, `flutter analyze` no errors or
+- `npm test` 272 pass, `flutter test` 207 pass, `flutter analyze` no errors or
   warnings.
 - Real clips from staging in a desktop browser (a test page drawing the chat
-  bubble): autoplay muted, tap to play, sound, end of clip, failed load.
+  bubble): autoplay muted, tap to play, sound, end of clip, failed load, and
+  that a clip from history is not requested until tapped.
 
 ## Not run
 - A full conversation with a deployed worker and the real model.
