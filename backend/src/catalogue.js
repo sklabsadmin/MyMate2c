@@ -19,7 +19,7 @@
 // that names its id.
 //
 // MEDIA. `media` lists photos and stickers a personality may send in a chat
-// reply; the files are TwinDM's public ones under `mediaBase`. See media.js.
+// reply; the files are in web/media/, served at `mediaBase`. See media.js.
 //
 // IMAGES. `image` is a Flutter asset path ("assets/images/avatar_x.jpg").
 // Put the file in assets/images/ and deploy: the web build publishes every
@@ -251,11 +251,15 @@ export const SERVER_CATALOGUE = {
         leaderboard_names: false,
     },
 
-    /// Where the `media` files below are fetched from. TwinDM's public media
-    /// address (Adam, 2026-12-11): Mythos Live keeps no copy and no bucket,
-    /// and has no binding or secret into TwinDM's Cloudflare resources. Only
-    /// media.js mediaPayload reads this; nothing else names the domain.
-    mediaBase: "https://staging.yourfriend.club/media",
+    /// Where the `media` files below are fetched from: this worker's own
+    /// /media/ (backend/src/media_files.js), which serves the files in
+    /// web/media/ that go out with the web app. The address the apps already
+    /// call. One absolute address, not the request's origin, because a photo's
+    /// URL is saved in chat history. Only media.js mediaPayload reads this.
+    ///
+    /// Until 2026-12 this was https://staging.yourfriend.club/media (TwinDM's
+    /// staging). Photos sent then keep that address in people's history.
+    mediaBase: "https://chat.deeploveechoes.com/media",
 
     /// Photos, stickers and clips a personality may send in a chat reply, by
     /// character (backend/src/media.js). A build is offered only
@@ -267,7 +271,8 @@ export const SERVER_CATALOGUE = {
     /// `sound: true` if it has sound worth a speaker button.
     ///
     /// The ids and files are TwinDM's (feat/dec-ai-characters-1, 34ecbb6),
-    /// which has promised the keys are permanent once published. The `when`
+    /// copied into web/media/ under the same paths. A new item needs its file
+    /// there in the same change (media_files.test.mjs checks). The `when`
     /// lines are rewritten where TwinDM's flirtier Aphrodite would read as
     /// courting the user: she is a confidante and mentor here, never the
     /// user's partner (Guideline 1.1 history).
@@ -352,8 +357,8 @@ export const SERVER_CATALOGUE = {
             // Three of TwinDM's twelve are left out because what she says
             // aloud courts the user: c03 "Good morning, my love.", c06 "I
             // missed you." and c13 "Come here, my love." Her gift clips are
-            // out too: those files are under premium/, which TwinDM serves
-            // only from links it signs.
+            // out too: TwinDM keeps those behind links it signs, and a
+            // file in web/media/ is public.
             { id: "hello", kind: "video", file: "characters/aphrodite/clips/c02.mp4", poster: "characters/aphrodite/clips/c02.jpg",
               label: "A video from Aphrodite", aspect: 9 / 16, sound: true,
               when: "When someone messages you for the very first time. You straighten your shell diadem on a marble terrace, open your arms and say \"Welcome, darling.\"" },

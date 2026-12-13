@@ -19,7 +19,7 @@ import 'package:mythos_live/src/features/chat/presentation/dm_media.dart';
 const _selfie = {
   'id': 'selfie',
   'kind': 'photo',
-  'url': 'https://staging.yourfriend.club/media/characters/aphrodite/photos/23.jpg',
+  'url': 'https://chat.deeploveechoes.com/media/characters/aphrodite/photos/23.jpg',
   'label': 'A photo from Aphrodite',
   'fallback': 'A photo from Aphrodite',
   'aspect': 928 / 1152,
@@ -28,8 +28,8 @@ const _selfie = {
 const _clip = {
   'id': 'you_can_do_it',
   'kind': 'video',
-  'url': 'https://staging.yourfriend.club/media/characters/aphrodite/clips/c11.mp4',
-  'poster': 'https://staging.yourfriend.club/media/characters/aphrodite/clips/c11.jpg',
+  'url': 'https://chat.deeploveechoes.com/media/characters/aphrodite/clips/c11.mp4',
+  'poster': 'https://chat.deeploveechoes.com/media/characters/aphrodite/clips/c11.jpg',
   'label': 'A video from Aphrodite',
   'aspect': 9 / 16,
   'sound': true,
@@ -52,7 +52,7 @@ void main() {
       final m = DmMedia.fromJson({
         'id': 'emoji_wave',
         'kind': 'photo',
-        'url': 'https://staging.yourfriend.club/media/characters/aphrodite/emoji/07.png',
+        'url': 'https://chat.deeploveechoes.com/media/characters/aphrodite/emoji/07.png',
         'fallback': 'A sticker from Aphrodite',
         'aspect': 1,
       })!;

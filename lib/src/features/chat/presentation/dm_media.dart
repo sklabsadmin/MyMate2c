@@ -4,8 +4,8 @@
 // personality has what: the worker decides, the app draws. A kind this build
 // does not know is dropped before it gets here (OpenAIService.lastMedia).
 //
-// The files are TwinDM's public ones (staging.yourfriend.club/media/...). If one is
-// renamed or removed there, the bubble shows its label instead of a photo.
+// The files are served by the worker at /media/ (backend/src/media_files.js).
+// One that will not load shows its label instead of a photo.
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';

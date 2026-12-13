@@ -2,11 +2,9 @@
 // (Aphrodite only, from 2026-12). Ported from TwinDM's backend/src/media.js,
 // "Choosing what a DM sends": no voice notes, gift clips or signed links.
 //
-// Mythos Live stores none of these files. They are TwinDM's public files, read
-// from catalogue.js `mediaBase` (https://staging.yourfriend.club/media), which serves
-// them with Access-Control-Allow-Origin: * and a year-long immutable cache.
-// Mythos Live has no binding, secret or deploy path into TwinDM: a plain URL
-// is all it knows.
+// The files are in web/media/ and are served by this worker at /media/
+// (media_files.js). catalogue.js `mediaBase` is the one place their address is
+// written.
 //
 // The flow: a build sends the kinds it can draw (`x-media: photo,video`; build
 // 107 sends only `photo` and is never offered a clip) and lists the ids already
@@ -46,8 +44,8 @@ export function mediaProblems(media, base) {
             } else if (!IMAGE_FILE.test(m.file || "")) {
                 problems.push(`${at}: file must be a lower-case image path like characters/${character}/photos/01.jpg`);
             }
-            // TwinDM serves premium/ only from links it signs itself.
-            if ([m.file, m.poster].some((f) => typeof f === "string" && f.startsWith("premium/"))) problems.push(`${at}: premium/ files cannot be loaded from here`);
+            // TwinDM keeps premium/ behind links it signs. Here every file is public.
+            if ([m.file, m.poster].some((f) => typeof f === "string" && f.startsWith("premium/"))) problems.push(`${at}: premium/ files are not for Mythos Live`);
             if (typeof m.label !== "string" || !m.label.trim()) problems.push(`${at}: needs a label`);
             if (typeof m.when !== "string" || !m.when.trim()) problems.push(`${at}: needs a when line (the model only sends what it is told fits)`);
             if (m.aspect !== undefined && !(typeof m.aspect === "number" && m.aspect > 0.2 && m.aspect < 5)) problems.push(`${at}: aspect must be width/height`);
