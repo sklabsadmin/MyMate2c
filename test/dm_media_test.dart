@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
@@ -178,6 +179,25 @@ void main() {
       expect(video.disposed, 1, reason: 'the broken player was let go');
       await close(tester);
     });
+  });
+
+  test('a photo saved with the old TwinDM staging address is drawn from our own worker', () {
+    const old = 'https://staging.yourfriend.club/media/characters/aphrodite/photos/23.jpg';
+    const own = 'https://chat.deeploveechoes.com';
+    expect(ownMediaUrl(old, workerUrl: own),
+        'https://chat.deeploveechoes.com/media/characters/aphrodite/photos/23.jpg');
+    expect(ownMediaUrl('$old?v=2', workerUrl: '$own/'), endsWith('/media/characters/aphrodite/photos/23.jpg?v=2'));
+    expect(ownMediaUrl(_selfie['url'] as String, workerUrl: own), _selfie['url'],
+        reason: 'an address that is already ours is left alone');
+    expect(ownMediaUrl('https://yourfriend.club/media/x.jpg', workerUrl: own),
+        'https://yourfriend.club/media/x.jpg', reason: 'only the staging address we used');
+    expect(ownMediaUrl(old, workerUrl: ''), old, reason: 'no worker address: nothing better to offer');
+    expect(ownMediaUrl(old, workerUrl: 'http://localhost:8787'), old);
+
+    // Through the app's own configuration, as a saved message is read.
+    dotenv.loadFromString(envString: 'WORKER_URL=https://chat.deeploveechoes.com');
+    final m = DmMedia.fromJson({..._selfie, 'url': old})!;
+    expect(m.url, 'https://chat.deeploveechoes.com/media/characters/aphrodite/photos/23.jpg');
   });
 
   test('a media tag never reaches a bubble', () {

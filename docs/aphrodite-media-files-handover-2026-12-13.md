@@ -43,7 +43,7 @@ re-copy those five from the PC's kit.
 
 ## What was run
 
-- `npm test` 281 pass (9 new), `flutter test` 207 pass, `flutter analyze` no
+- `npm test` 281 pass (9 new), `flutter test` 208 pass, `flutter analyze` no
   errors or warnings.
 - `wrangler dev --local` with a real web build: `Range: bytes=0-1` and a
   mid-file range answer 206 with the right bytes, a missing clip is a 404, a
@@ -71,8 +71,13 @@ re-copy those five from the PC's kit.
 
 ## To know
 
-- Photos already sent keep `staging.yourfriend.club` addresses in people's
-  chat history. They show for as long as staging keeps the files.
+- Photos sent before this keep `staging.yourfriend.club` addresses in
+  people's chat history. The app now draws those from its own worker instead
+  (`ownMediaUrl` in `dm_media.dart`): on the web from this deploy, in the
+  apps from the next release. Build 107 still asks staging for them. Adam,
+  2026-12-14: Mythos Live is never to depend on TwinDM except short term, and
+  past conversations do not matter, so staging need not keep the files for
+  build 107's sake.
 - The files are in git for good once merged (48 MB).
 - Every `/media/` request now runs the worker. The files are cached for a
   year by the app and the browser.
