@@ -12,7 +12,7 @@ import {
 
 const USER = 'user_1700000000789';
 const KINDS = ['photo'];
-const BASE = 'https://staging.yourfriend.club/media';
+const BASE = 'https://chat.deeploveechoes.com/media';
 
 function env() {
     const { env, db } = testEnv();
@@ -69,7 +69,7 @@ test('Aphrodite has her 10 photos, 15 stickers and 9 clips, nobody else has any'
     assert.deepEqual(Object.keys(SERVER_CATALOGUE.media), ['aphrodite']);
 });
 
-test('the media address is written once, and is TwinDM\'s public one', () => {
+test('the media address is written once, and is this worker\'s own', () => {
     assert.equal(SERVER_CATALOGUE.mediaBase, BASE);
     assert.equal(mediaPayload(mediaFor(SERVER_CATALOGUE, 'aphrodite')[0], SERVER_CATALOGUE.mediaBase).url,
         `${BASE}/characters/aphrodite/photos/23.jpg`);
@@ -77,7 +77,7 @@ test('the media address is written once, and is TwinDM\'s public one', () => {
 
 test('the when lines and the media list stay off the public catalogue', () => {
     const pub = JSON.stringify(publicCatalogue('https://mythos.test'));
-    assert.ok(!pub.includes('yourfriend.club'));
+    assert.ok(!pub.includes('/media/'));
     assert.ok(!pub.includes('[send:'));
     assert.ok(!pub.includes('rose courtyard'));
     assert.deepEqual(publicCatalogue('https://mythos.test').media_characters, ['aphrodite'],

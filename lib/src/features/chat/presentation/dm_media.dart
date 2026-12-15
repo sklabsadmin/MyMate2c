@@ -4,14 +4,16 @@
 // personality has what: the worker decides, the app draws. A kind this build
 // does not know is dropped before it gets here (OpenAIService.lastMedia).
 //
-// The files are TwinDM's public ones (staging.yourfriend.club/media/...). If one is
-// renamed or removed there, the bubble shows its label instead of a photo.
+// The files are served by the worker at /media/ (backend/src/media_files.js).
+// One that will not load shows its label instead of a photo.
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:video_player/video_player.dart';
+
+import '../../../core/config/app_config.dart';
 
 /// The kinds this build can draw. Sent to the worker as `x-media`.
 const List<String> kDmMediaKinds = ['photo', 'video'];
@@ -24,6 +26,24 @@ final RegExp kMediaTag = RegExp(
 
 /// [text] without any media tag, so one never shows in a bubble.
 String stripMediaTags(String text) => text.replaceAll(kMediaTag, '').trim();
+
+/// Where the files were until 2026-12: TwinDM's staging site.
+const String _twinDmStagingMedia = 'https://staging.yourfriend.club/media/';
+
+/// [url] on this app's own worker if it is one of the old TwinDM staging
+/// addresses, otherwise [url] unchanged.
+///
+/// A photo's address is saved with its message, so photos sent before the
+/// files moved still name staging in people's history. They are the same
+/// files under the same paths at the worker's /media/, and Mythos Live must
+/// not go on depending on TwinDM for them. [workerUrl] is for tests.
+String ownMediaUrl(String url, {String? workerUrl}) {
+  if (!url.startsWith(_twinDmStagingMedia)) return url;
+  final base = Uri.tryParse(workerUrl ?? AppConfig.workerUrl);
+  // No worker address, or a local http one this file refuses to draw from.
+  if (base == null || base.scheme != 'https' || base.host.isEmpty) return url;
+  return '${base.origin}/media/${url.substring(_twinDmStagingMedia.length)}';
+}
 
 /// One item as the worker sends it:
 /// { id, kind, url, label, fallback, aspect?, poster?, sound? }
@@ -63,12 +83,14 @@ class DmMedia {
     return DmMedia(
       id: id,
       kind: kind,
-      url: url,
+      url: ownMediaUrl(url),
       label: label is String && label.isNotEmpty
           ? label
           : (kind == 'video' ? 'A video' : 'A photo'),
       aspect: aspect is num && aspect > 0 ? aspect.toDouble() : 1,
-      poster: poster is String && poster.startsWith('https://') ? poster : null,
+      poster: poster is String && poster.startsWith('https://')
+          ? ownMediaUrl(poster)
+          : null,
       sound: raw['sound'] == true,
     );
   }
