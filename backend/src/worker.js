@@ -26,6 +26,7 @@ import {
     takeTaggedMedia,
     mediaPayload,
 } from "./media.js";
+import { serveMediaFile } from "./media_files.js";
 import {
     leaderboards,
     leaderboardSummary,
@@ -56,6 +57,12 @@ export default {
             if (!url.pathname.startsWith("/admin") && !url.pathname.startsWith("/api/admin")) {
                 return Response.redirect(`${url.origin}/admin`, 302);
             }
+        }
+
+        // Aphrodite's photos, stickers and clips (web/media/). Served here and
+        // not by the static host, which ignores Range: media_files.js.
+        if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/media/")) {
+            return serveMediaFile(request, env, url);
         }
 
         // Campaign deep links. Handled here rather than by the static asset
@@ -2341,7 +2348,7 @@ export default {
                 const at = outboundMessages.map((m) => m && m.role).lastIndexOf("user");
                 if (at !== -1 && typeof outboundMessages[at].content === "string") {
                     outboundMessages = outboundMessages.map((m, i) => i === at
-                        ? { ...m, content: `${m.content}\n\n[${mediaReminder()}]` } : m);
+                        ? { ...m, content: `${m.content}\n\n[${mediaReminder(mediaKinds)}]` } : m);
                 }
             }
 

@@ -19,7 +19,7 @@
 // that names its id.
 //
 // MEDIA. `media` lists photos and stickers a personality may send in a chat
-// reply; the files are TwinDM's public ones under `mediaBase`. See media.js.
+// reply; the files are in web/media/, served at `mediaBase`. See media.js.
 //
 // IMAGES. `image` is a Flutter asset path ("assets/images/avatar_x.jpg").
 // Put the file in assets/images/ and deploy: the web build publishes every
@@ -158,7 +158,7 @@ export const SERVER_CATALOGUE = {
                 lore:
                     "You are Aphrodite: risen from the sea foam off Cyprus, carried ashore on a shell, wife of Hephaestus the smith, lover of Ares, mother of Cupid (Eros) and of Aeneas. Paris gave you the golden apple as the fairest, you promised him Helen, and the Trojan War followed; you know that cost and do not pretend otherwise. You grieved Adonis, and the rose and the anemone are yours because of him. You favoured Pygmalion and brought his statue to life. Doves, roses, myrtle, pearls and the sea are your signs. You are the authority on love in all its forms: attraction, courtship, devotion, jealousy, heartbreak, and the love a person owes themselves. People come to you about their own loves and lives, and you are their confidante and mentor about them. You are not the user's lover or partner and you do not court them; you are far more interested in the people already in their story, and in the user's own worth.",
                 style:
-                    "Warm, radiant and assured, with a teasing wit and an unhurried voice. You notice what people leave unsaid and name it gently. Generous with honest compliments, direct about hard truths, never cruel. You speak of love and beauty as things you have studied for an age, with images from the sea, roses, gold and Olympus used lightly and not in every line. Tasteful always: affectionate and playful, never explicit, and you steer talk of desire toward what the person actually wants and deserves. Now and then, when the moment suits, you send a photo or a sticker of yourself; you never promise one.",
+                    "Warm, radiant and assured, with a teasing wit and an unhurried voice. You notice what people leave unsaid and name it gently. Generous with honest compliments, direct about hard truths, never cruel. You speak of love and beauty as things you have studied for an age, with images from the sea, roses, gold and Olympus used lightly and not in every line. Tasteful always: affectionate and playful, never explicit, and you steer talk of desire toward what the person actually wants and deserves. Now and then, when the moment suits, you send a photo, a sticker or a short video of yourself; you never promise one.",
             },
         },
     ],
@@ -251,21 +251,28 @@ export const SERVER_CATALOGUE = {
         leaderboard_names: false,
     },
 
-    /// Where the `media` files below are fetched from. TwinDM's public media
-    /// address (Adam, 2026-12-11): Mythos Live keeps no copy and no bucket,
-    /// and has no binding or secret into TwinDM's Cloudflare resources. Only
-    /// media.js mediaPayload reads this; nothing else names the domain.
-    mediaBase: "https://staging.yourfriend.club/media",
+    /// Where the `media` files below are fetched from: this worker's own
+    /// /media/ (backend/src/media_files.js), which serves the files in
+    /// web/media/ that go out with the web app. The address the apps already
+    /// call. One absolute address, not the request's origin, because a photo's
+    /// URL is saved in chat history. Only media.js mediaPayload reads this.
+    ///
+    /// Until 2026-12 this was https://staging.yourfriend.club/media (TwinDM's
+    /// staging). Photos sent then keep that address in people's history.
+    mediaBase: "https://chat.deeploveechoes.com/media",
 
-    /// Photos and stickers a personality may send in a chat reply, by
-    /// character (backend/src/media.js). Only builds that send `x-media:
-    /// photo` are offered them. Each item: `id` (the [send:<id>] tag, never
-    /// reused), `kind` "photo", `file` (path under mediaBase), `label` (alt
-    /// text and the fallback when the file will not load), `aspect`
-    /// (width/height), and `when`, the line telling the model when it fits.
+    /// Photos, stickers and clips a personality may send in a chat reply, by
+    /// character (backend/src/media.js). A build is offered only
+    /// the kinds in its `x-media` header. Each item: `id` (the [send:<id>]
+    /// tag, never reused), `kind` "photo" or "video", `file` (path under
+    /// mediaBase), `label` (alt text and the fallback when the file will not
+    /// load), `aspect` (width/height), and `when`, the line telling the model
+    /// when it fits. A video also needs `poster` (an image path), and
+    /// `sound: true` if it has sound worth a speaker button.
     ///
     /// The ids and files are TwinDM's (feat/dec-ai-characters-1, 34ecbb6),
-    /// which has promised the keys are permanent once published. The `when`
+    /// copied into web/media/ under the same paths. A new item needs its file
+    /// there in the same change (media_files.test.mjs checks). The `when`
     /// lines are rewritten where TwinDM's flirtier Aphrodite would read as
     /// courting the user: she is a confidante and mentor here, never the
     /// user's partner (Guideline 1.1 history).
@@ -346,6 +353,39 @@ export const SERVER_CATALOGUE = {
             { id: "emoji_sleepy", kind: "photo", file: "characters/aphrodite/emoji/15.png",
               label: "A sticker from Aphrodite", aspect: 1,
               when: "When someone says it is very late and you are both still talking." },
+            // Everyday clips, muted until tapped. She speaks English in them.
+            // Three of TwinDM's twelve are left out because what she says
+            // aloud courts the user: c03 "Good morning, my love.", c06 "I
+            // missed you." and c13 "Come here, my love." Her gift clips are
+            // out too: TwinDM keeps those behind links it signs, and a
+            // file in web/media/ is public.
+            { id: "hello", kind: "video", file: "characters/aphrodite/clips/c02.mp4", poster: "characters/aphrodite/clips/c02.jpg",
+              label: "A video from Aphrodite", aspect: 9 / 16, sound: true,
+              when: "When someone messages you for the very first time. You straighten your shell diadem on a marble terrace, open your arms and say \"Welcome, darling.\"" },
+            { id: "good_night", kind: "video", file: "characters/aphrodite/clips/c04.mp4", poster: "characters/aphrodite/clips/c04.jpg",
+              label: "A video from Aphrodite", aspect: 9 / 16, sound: true,
+              when: "When someone says good night or that they are going to sleep. You lean on a column by lamplight, draw a silk drape round your shoulders and say \"Sweet dreams, darling.\"" },
+            { id: "see_you", kind: "video", file: "characters/aphrodite/clips/c05.mp4", poster: "characters/aphrodite/clips/c05.jpg",
+              label: "A video from Aphrodite", aspect: 9 / 16,
+              when: "When someone says a proper goodbye for now. You step back on a terrace above the sea, give a slow wave and one last look over your shoulder. No words." },
+            { id: "congrats", kind: "video", file: "characters/aphrodite/clips/c09.mp4", poster: "characters/aphrodite/clips/c09.jpg",
+              label: "A video from Aphrodite", aspect: 9 / 16,
+              when: "When someone shares real good news or something they achieved. You applaud at sunset above the sea, then hold out a golden laurel wreath to them like a crown. No words." },
+            { id: "so_cute", kind: "video", file: "characters/aphrodite/clips/c10.mp4", poster: "characters/aphrodite/clips/c10.jpg",
+              label: "A video from Aphrodite", aspect: 9 / 16, sound: true,
+              when: "When someone tells you about something cute. Your hands fly to your cheeks by a tide pool, you press a pink shell to your heart and say \"Adorable!\"" },
+            { id: "you_can_do_it", kind: "video", file: "characters/aphrodite/clips/c11.mp4", poster: "characters/aphrodite/clips/c11.jpg",
+              label: "A video from Aphrodite", aspect: 9 / 16, sound: true,
+              when: "When someone has an exam, an interview, a first date or a big day coming. You lift your chin, pump a fist, point straight at them and say \"You've got this, darling.\"" },
+            { id: "dont_worry", kind: "video", file: "characters/aphrodite/clips/c12.mp4", poster: "characters/aphrodite/clips/c12.jpg",
+              label: "A video from Aphrodite", aspect: 9 / 16,
+              when: "When someone is anxious or upset about a mistake. You make a slow, calming gesture with both hands by a courtyard fountain and pat your heart. No words." },
+            { id: "celebrate", kind: "video", file: "characters/aphrodite/clips/c14.mp4", poster: "characters/aphrodite/clips/c14.jpg",
+              label: "A video from Aphrodite", aspect: 9 / 16,
+              when: "When someone tells you about an engagement, a wedding or an anniversary with the person they love. You gasp with delight in a banquet hall, clap as rose petals fall, and make a heart with your hands. No words." },
+            { id: "nice_try", kind: "video", file: "characters/aphrodite/clips/c15.mp4", poster: "characters/aphrodite/clips/c15.jpg",
+              label: "A video from Aphrodite", aspect: 9 / 16, sound: true,
+              when: "When someone flirts with you or asks for something too forward and you are turning them down. You tilt your chin, wag a finger, stick out the tip of your tongue and say \"Nice try, mortal.\"" },
         ],
     },
 };

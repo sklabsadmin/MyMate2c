@@ -12,7 +12,7 @@ import {
 
 const USER = 'user_1700000000789';
 const KINDS = ['photo'];
-const BASE = 'https://staging.yourfriend.club/media';
+const BASE = 'https://chat.deeploveechoes.com/media';
 
 function env() {
     const { env, db } = testEnv();
@@ -55,16 +55,21 @@ test('the shipped media list has nothing wrong with it, and the catalogue check 
     assert.ok(catalogueProblems(broken).some((p) => p.includes('listed twice')));
 });
 
-test('Aphrodite has her 10 photos and 15 stickers, nobody else has any', () => {
+test('Aphrodite has her 10 photos, 15 stickers and 9 clips, nobody else has any', () => {
     const items = mediaFor(SERVER_CATALOGUE, 'aphrodite');
     assert.equal(items.filter((m) => m.file.includes('/photos/')).length, 10);
     const stickers = items.filter((m) => m.id.startsWith('emoji_'));
     assert.equal(stickers.length, 15);
     assert.ok(stickers.every((m) => m.aspect === 1 && m.file.endsWith('.png')));
+    const clips = items.filter((m) => m.kind === 'video');
+    assert.equal(clips.length, 9);
+    assert.ok(clips.every((m) => m.poster === m.file.replace(/mp4$/, 'jpg')));
+    // c03, c06 and c13 court the user out loud; she is a mentor here.
+    assert.ok(!clips.some((m) => /c(03|06|13)\.mp4$/.test(m.file)));
     assert.deepEqual(Object.keys(SERVER_CATALOGUE.media), ['aphrodite']);
 });
 
-test('the media address is written once, and is TwinDM\'s public one', () => {
+test('the media address is written once, and is this worker\'s own', () => {
     assert.equal(SERVER_CATALOGUE.mediaBase, BASE);
     assert.equal(mediaPayload(mediaFor(SERVER_CATALOGUE, 'aphrodite')[0], SERVER_CATALOGUE.mediaBase).url,
         `${BASE}/characters/aphrodite/photos/23.jpg`);
@@ -72,7 +77,7 @@ test('the media address is written once, and is TwinDM\'s public one', () => {
 
 test('the when lines and the media list stay off the public catalogue', () => {
     const pub = JSON.stringify(publicCatalogue('https://mythos.test'));
-    assert.ok(!pub.includes('yourfriend.club'));
+    assert.ok(!pub.includes('/media/'));
     assert.ok(!pub.includes('[send:'));
     assert.ok(!pub.includes('rose courtyard'));
     assert.deepEqual(publicCatalogue('https://mythos.test').media_characters, ['aphrodite'],
@@ -83,8 +88,14 @@ test('media rules catch the mistakes an editor makes', () => {
     const bad = (item, base = BASE) => mediaProblems({ x: [item] }, base);
     const ok = { id: 'a', kind: 'photo', file: 'x/a.jpg', label: 'L', when: 'W' };
     assert.deepEqual(bad(ok), []);
-    assert.ok(bad({ ...ok, kind: 'video' }).length, 'photos only');
-    assert.ok(bad({ ...ok, file: 'x/a.mp4' }).length, 'image files only');
+    assert.ok(bad({ ...ok, kind: 'audio' }).length, 'photos and videos only');
+    assert.ok(bad({ ...ok, file: 'x/a.mp4' }).length, 'a photo is an image file');
+    const clip = { ...ok, kind: 'video', file: 'x/a.mp4', poster: 'x/a.jpg', sound: true };
+    assert.deepEqual(bad(clip), []);
+    assert.ok(bad({ ...clip, file: 'x/a.jpg' }).length, 'a video is an mp4');
+    assert.ok(bad({ ...clip, poster: undefined }).length, 'a video needs a poster');
+    assert.ok(bad({ ...clip, sound: 'yes' }).length, 'sound is true or false');
+    assert.ok(bad({ ...clip, file: 'premium/x/a.mp4' }).length, 'premium files need a signed link');
     assert.ok(bad({ ...ok, file: 'x/A.jpg' }).length, 'lower-case paths only');
     assert.ok(bad({ ...ok, label: '' }).length, 'label needed');
     assert.ok(bad({ ...ok, when: undefined }).length, 'when needed');
@@ -97,7 +108,7 @@ test('media rules catch the mistakes an editor makes', () => {
 test('helpers: header, shown list, tags, note', () => {
     const req = (v) => new Request('https://x', { headers: v ? { 'x-media': v } : {} });
     assert.deepEqual(clientMediaKinds(req('photo')), ['photo']);
-    assert.deepEqual(clientMediaKinds(req('photo,video,audio')), ['photo'], 'only photos in Mythos');
+    assert.deepEqual(clientMediaKinds(req('photo,video,audio')), ['photo', 'video'], 'no voice notes in Mythos');
     assert.deepEqual(clientMediaKinds(req()), []);
     assert.deepEqual([...shownMediaIds({ shownMedia: ['selfie', 'BAD ID', 3] })], ['selfie']);
 
@@ -130,6 +141,30 @@ test('a sticker arrives with a square aspect', async (t) => {
     assert.equal(res.json.media[0].id, 'emoji_thumbs_up');
     assert.equal(res.json.media[0].aspect, 1);
     assert.match(res.json.media[0].url, /emoji\/08\.png$/);
+});
+
+test('a clip arrives with its poster and sound flag for an app that plays video', async (t) => {
+    const { env: e } = env();
+    const bodies = stubOpenAi(t, 'You are ready. [send:you_can_do_it]');
+    const res = await chat(e, { headers: { 'x-media': 'photo,video' }, content: 'My exam is tomorrow' });
+    assert.equal(res.json.choices[0].message.content, 'You are ready.');
+    assert.deepEqual(res.json.media, [{
+        id: 'you_can_do_it', kind: 'video', url: `${BASE}/characters/aphrodite/clips/c11.mp4`,
+        label: 'A video from Aphrodite', fallback: 'A video from Aphrodite', aspect: 9 / 16,
+        poster: `${BASE}/characters/aphrodite/clips/c11.jpg`, sound: true,
+    }]);
+    assert.ok(bodies.at(-1).includes('[send:you_can_do_it] (a video)'));
+    assert.ok(bodies.at(-1).includes('PHOTOS, STICKERS AND VIDEOS YOU CAN SEND'));
+});
+
+test('a photos-only app (build 107) is never offered or sent a clip', async (t) => {
+    const { env: e } = env();
+    const bodies = stubOpenAi(t, 'You are ready. [send:you_can_do_it]');
+    const res = await chat(e, { headers: NEW_APP, content: 'My exam is tomorrow' });
+    assert.equal(res.json.choices[0].message.content, 'You are ready.');
+    assert.equal(res.json.media, undefined);
+    assert.ok(!bodies.at(-1).includes('[send:you_can_do_it]'));
+    assert.ok(!bodies.at(-1).includes('VIDEOS YOU CAN SEND'));
 });
 
 test('an older app gets the reply untouched, tag and all, no media and no media prompt', async (t) => {
