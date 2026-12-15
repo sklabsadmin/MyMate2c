@@ -2341,7 +2341,7 @@ export default {
                 const at = outboundMessages.map((m) => m && m.role).lastIndexOf("user");
                 if (at !== -1 && typeof outboundMessages[at].content === "string") {
                     outboundMessages = outboundMessages.map((m, i) => i === at
-                        ? { ...m, content: `${m.content}\n\n[${mediaReminder()}]` } : m);
+                        ? { ...m, content: `${m.content}\n\n[${mediaReminder(mediaKinds)}]` } : m);
                 }
             }
 

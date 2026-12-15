@@ -5984,6 +5984,7 @@ class _ChatBubble extends StatelessWidget {
         dmMedia,
         isUser: isUser,
         bottomGap: gap,
+        sentAt: message.timestamp,
         borderColor: AppTheme.hairlineColor,
       );
     }
