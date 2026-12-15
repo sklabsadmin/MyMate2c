@@ -40,7 +40,7 @@ async function get(pathname, { headers = {}, method = 'GET', assets = assetsFrom
     return { res, bytes: Buffer.from(await res.arrayBuffer()), assets };
 }
 
-test('every file the catalogue can send is in web/media, and nothing else is', () => {
+test('every file the catalogue can send is in web/media, and nothing else but retired ones', () => {
     const wanted = new Set();
     for (const list of Object.values(SERVER_CATALOGUE.media)) {
         for (const m of list) {
@@ -56,8 +56,15 @@ test('every file the catalogue can send is in web/media, and nothing else is', (
         }
     };
     walk(MEDIA_DIR, '');
+    // Files the catalogue no longer sends but that chat history still shows.
+    // A sent photo keeps its file name, so removing one of these blanks it
+    // in every chat that already has it.
+    const retired = new Set([
+        'characters/aphrodite/photos/22.jpg', // seaside_table before the 22-mythos crop (2026-12-15)
+    ]);
     assert.deepEqual([...wanted].filter((f) => !have.has(f)), [], 'named in the catalogue, missing from web/media');
-    assert.deepEqual([...have].filter((f) => !wanted.has(f)), [], 'in web/media (so public and deployed) but not in the catalogue');
+    assert.deepEqual([...have].filter((f) => !wanted.has(f) && !retired.has(f)), [], 'in web/media (so public and deployed) but not in the catalogue');
+    assert.deepEqual([...retired].filter((f) => !have.has(f)), [], 'retired, but gone from web/media: old chats lose it');
 });
 
 test('wrangler sends /media/* to the worker first', () => {
