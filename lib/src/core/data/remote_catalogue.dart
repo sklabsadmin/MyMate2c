@@ -502,20 +502,22 @@ class RemoteCatalogue {
   }
 }
 
-/// The version line in Settings: "1.0.6 build 99 · server build 100".
+/// The version line in Settings: "App 1.0.6 (99) · Server 100".
 ///
 /// One version number, on purpose. The app's version and build are its own;
 /// of the server only the build is shown, because "1.0.6" beside "1.0.7"
 /// reads as something being wrong when it is only the server having moved
 /// on, which it is meant to do. With no server build to show (offline, never
-/// fetched) the line is the app's alone.
+/// fetched) the line is the app's alone. Both halves are labelled: an
+/// unlabelled "1.0.8 build 106 · server build 108" read as the phone already
+/// having 108 when Play had not delivered it yet (2026-12-16).
 String versionLine({
   required String version,
   required String buildNumber,
   String? serverBuild,
 }) {
-  final app = '$version build $buildNumber';
-  return serverBuild == null ? app : '$app · server build $serverBuild';
+  final app = 'App $version ($buildNumber)';
+  return serverBuild == null ? app : '$app · Server $serverBuild';
 }
 
 /// Draws a roster or gift image wherever it lives: compiled into the build
