@@ -107,8 +107,8 @@ void main() {
     test('the version line shows one version and, when known, the server build',
         () {
       expect(versionLine(version: '1.0.6', buildNumber: '99', serverBuild: '100'),
-          '1.0.6 build 99 · server build 100');
-      expect(versionLine(version: '1.0.6', buildNumber: '99'), '1.0.6 build 99');
+          'App 1.0.6 (99) · Server 100');
+      expect(versionLine(version: '1.0.6', buildNumber: '99'), 'App 1.0.6 (99)');
 
       expect(RemoteCatalogue.current.serverBuild, isNull);
       RemoteCatalogue.debugSet(
