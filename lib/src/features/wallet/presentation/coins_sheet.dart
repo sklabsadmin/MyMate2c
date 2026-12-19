@@ -16,6 +16,7 @@ import '../../../core/theme/app_theme.dart';
 import 'mythos_coin.dart';
 import '../../auth/presentation/sign_in_sheet.dart';
 import '../coin_wallet.dart';
+import '../sign_in_bonus.dart';
 
 /// The tribute a player can offer a character, priced by the server.
 /// One gift in the catalogue. The price is NOT here: it arrives with every
@@ -222,6 +223,9 @@ Future<void> showCoinsSheet(
   void Function(String item, int price)? onTribute,
   void Function(String? reason)? onGetCoins,
 }) {
+  // The page the sheet opens over. Inside the builder `context` is the
+  // sheet's own, which is closing by the time sign-in opens.
+  final pageContext = context;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
@@ -236,6 +240,23 @@ Future<void> showCoinsSheet(
         final prices = wallet?.tributePrices ?? const <String, int>{};
         final grants = wallet?.grantValues ?? const <String, int>{};
         final offered = offeredTributeOptions(prices);
+        // The sign-in bonus while it is still to be had: a card of its own
+        // near the top, in place of its row in "How to earn".
+        final signInBonus = watchSignInBonus(sheetRef);
+        // Sign-in opens from the page underneath, once this sheet has gone.
+        void signIn() {
+          Navigator.of(sheetContext).pop();
+          if (!pageContext.mounted) return;
+          showSignInSheet(
+            pageContext,
+            ref,
+            // The sign-in sheet states the bonus itself.
+            title: 'Keep your coins safe',
+            message: 'Your coins and conversations are saved to your account, so they '
+                'are safe if you lose or replace this device.',
+          );
+        }
+
         // One gift says what it would take, not all of them: the cheapest
         // one still out of reach. The others stay a tap from the store, just
         // without the red line, so the list reads as gifts rather than
@@ -303,6 +324,10 @@ Future<void> showCoinsSheet(
                       elevation: 1,
                     ),
                   ),
+                ],
+                if (signInBonus != null) ...[
+                  const SizedBox(height: 10),
+                  _SignInBonusCard(amount: signInBonus, onTap: signIn),
                 ],
                 if (onTribute != null && characterName != null) ...[
                   const SizedBox(height: 18),
@@ -411,7 +436,7 @@ Future<void> showCoinsSheet(
                           note: cap > 0 ? '$replies of $cap today' : null,
                           progress: cap > 0 ? replies / cap : null,
                         ),
-                        if (AuthNotifier.signInAvailable)
+                        if (signInOnThisPlatform && signInBonus == null)
                           _EarnRow(
                             key: const ValueKey('earn_link'),
                             icon: Icons.account_circle_outlined,
@@ -422,12 +447,7 @@ Future<void> showCoinsSheet(
                             done: linkDone,
                             onTap: linkDone || authed
                                 ? null
-                                : () {
-                                    Navigator.of(sheetContext).pop();
-                                    if (context.mounted) {
-                                      showSignInSheet(context, ref);
-                                    }
-                                  },
+                                : signIn,
                           ),
                         _EarnRow(
                           key: const ValueKey('earn_profile'),
@@ -624,6 +644,65 @@ class _TributeRow extends StatelessWidget {
                 ],
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The sign-in bonus as a card of its own, while it is still to be had:
+/// the clearest free coins on the sheet, so it does not sit third in a list.
+class _SignInBonusCard extends StatelessWidget {
+  final int amount;
+  final VoidCallback onTap;
+
+  const _SignInBonusCard({required this.amount, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = Theme.of(context).colorScheme.secondary;
+    return Material(
+      key: const ValueKey('coins_sheet_sign_in_bonus'),
+      color: gold.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: gold.withValues(alpha: 0.7)),
+          ),
+          child: Row(
+            children: [
+              const MythosCoin(size: 30),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Sign in for +$amount coins',
+                      style: GoogleFonts.lato(
+                        color: AppTheme.inkColor,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      'With Apple or Google. Your coins and conversations stay safe.',
+                      style: GoogleFonts.lato(
+                        color: AppTheme.mutedInkColor,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: AppTheme.goldInkColor),
+            ],
           ),
         ),
       ),

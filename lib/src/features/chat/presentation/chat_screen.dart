@@ -26,6 +26,8 @@ import '../../character/presentation/character_profile_screen.dart';
 import '../../../core/services/revenue_cat_service.dart';
 import '../../wallet/presentation/mythos_coin.dart';
 import '../../wallet/coin_wallet.dart';
+import '../../wallet/sign_in_bonus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../wallet/presentation/coin_chip.dart';
 import '../../wallet/presentation/coin_claim_screen.dart';
 import '../../leaderboard/leaderboard.dart';
@@ -458,6 +460,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Successful AI replies this signed-out user has received from this
   /// character (persisted, per character). Drives the free-reply gate.
   int _replyCount = 0;
+
+  /// The one-time sign-in nudge above the message box (Adam, 2026-12-19):
+  /// once a visitor has had [_signInNudgeAfter] replies, a slim bar says
+  /// signing in keeps their coins and pays the bonus. Shown once per
+  /// install ([_kSignInNudgeSeen]), and only while the bonus is still open.
+  bool _signInNudgeVisible = false;
+  static const int _signInNudgeAfter = 5;
+  static const String _kSignInNudgeSeen = 'sign_in_nudge_seen';
 
   /// The signed-in app user id, read once and held.
   ///
@@ -3510,6 +3520,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
+  /// Puts up the sign-in nudge, once per install, if there is still a bonus
+  /// to offer. Marked seen when it is shown, not when it is answered: a
+  /// visitor who ignores it is not asked again.
+  Future<void> _maybeShowSignInNudge() async {
+    if (_signInNudgeVisible || watchSignInBonus(ref) == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_kSignInNudgeSeen) ?? false) return;
+    await prefs.setBool(_kSignInNudgeSeen, true);
+    if (mounted) setState(() => _signInNudgeVisible = true);
+  }
+
+  void _openSignInFromNudge(int bonus) {
+    setState(() => _signInNudgeVisible = false);
+    FocusManager.instance.primaryFocus?.unfocus();
+    showSignInSheet(
+      context,
+      ref,
+      // The sign-in sheet states the bonus itself.
+      title: 'Keep your coins safe',
+      message: 'Your coins and conversations are saved to your account, so they are '
+          'safe if you lose or replace this device.',
+    );
+  }
+
   /// Removes a message this screen added, from the list and from storage.
   /// The delivery receipt stays as recorded: the bubble was drawn, and the
   /// log is a record of what was shown, not of what stood.
@@ -3735,6 +3769,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           .read(storageServiceProvider)
           .incrementReplyCount(_characterKey);
       if (mounted) setState(() => _replyCount = next);
+      if (next >= _signInNudgeAfter) unawaited(_maybeShowSignInNudge());
     } else {
       // Funnel: the user sent something and got nothing usable back. A
       // 'network' reason means the request never reached the worker, so this
@@ -4383,6 +4418,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ? _openCoinsSheet
                       : null,
                 ),
+              // Re-checked every build: signing in elsewhere, or the bonus
+              // landing, takes it away without a tap.
+              if (_signInNudgeVisible)
+                Builder(builder: (context) {
+                  final bonus = watchSignInBonus(ref);
+                  if (bonus == null) return const SizedBox.shrink();
+                  return _SignInNudge(
+                    amount: bonus,
+                    onSignIn: () => _openSignInFromNudge(bonus),
+                    onDismiss: () =>
+                        setState(() => _signInNudgeVisible = false),
+                  );
+                }),
               _buildInputArea(theme),
             ],
             ),
@@ -4409,6 +4457,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               // the claim() just wrote already carries today's run.
               streakDays:
                   ref.read(coinWalletProvider).value?.streakDays ?? 0,
+              signInBonus: watchSignInBonus(ref),
               onCollect: _dismissCoinClaim,
             ),
           if (_entryGateActive)
@@ -5635,6 +5684,66 @@ class _StarterPromptsState extends State<_StarterPrompts>
 /// already lives, and because the coin chip in the app bar was the only door
 /// before this: findable if you were looking for it, invisible if you were
 /// not. Gold rather than pink, like every other coin surface.
+/// The one-time sign-in nudge: a slim gold bar above the message box.
+class _SignInNudge extends StatelessWidget {
+  final int amount;
+  final VoidCallback onSignIn;
+  final VoidCallback onDismiss;
+
+  const _SignInNudge({
+    required this.amount,
+    required this.onSignIn,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = Theme.of(context).colorScheme.secondary;
+    return Container(
+      key: const ValueKey('sign_in_nudge'),
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      decoration: BoxDecoration(
+        color: gold.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: gold.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: [
+          const MythosCoin(size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Sign in to keep your coins: +$amount more',
+              style: GoogleFonts.lato(
+                color: AppTheme.inkColor,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onSignIn,
+            child: Text(
+              'Sign in',
+              style: GoogleFonts.lato(
+                color: AppTheme.primaryColor,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Not now',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close, size: 18, color: AppTheme.faintInkColor),
+            onPressed: onDismiss,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _GiftButton extends StatelessWidget {
   final String characterName;
   final VoidCallback onTap;

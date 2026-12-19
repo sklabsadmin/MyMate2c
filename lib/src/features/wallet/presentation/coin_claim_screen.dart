@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_theme.dart';
+import 'mythos_coin.dart';
 import '../coin_wallet.dart';
 
 /// The screen that hands over the coins the entry card promised.
@@ -35,6 +36,12 @@ class CoinClaimScreen extends StatefulWidget {
   /// yesterday.
   final int streakDays;
 
+  /// The coins signing in would still pay, for the line that says so, or
+  /// null when there is no bonus to offer (see openSignInBonus). Text only:
+  /// this screen clears itself and has no buttons (Adam, 2 Dec 2026); the
+  /// way in is the coin sheet and the nudge in the DM.
+  final int? signInBonus;
+
   /// Dismisses this screen and lets the conversation begin. Called once:
   /// when the celebration has played, or at a tap.
   final VoidCallback onCollect;
@@ -51,6 +58,7 @@ class CoinClaimScreen extends StatefulWidget {
     required this.balance,
     required this.onCollect,
     this.streakDays = 0,
+    this.signInBonus,
   });
 
   @override
@@ -303,6 +311,25 @@ class _CoinClaimScreenState extends State<CoinClaimScreen>
                     const SizedBox(width: 6),
                     Text(
                       '${_ordinal(streakDays)} dawn in a row',
+                      style: GoogleFonts.lato(
+                        color: AppTheme.goldInkColor,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (widget.signInBonus != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  key: const ValueKey('claim_sign_in_bonus'),
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const MythosCoin(size: 16),
+                    const SizedBox(width: 6),
+                    Text(
+                      '+${widget.signInBonus} more when you sign in',
                       style: GoogleFonts.lato(
                         color: AppTheme.goldInkColor,
                         fontSize: 15,

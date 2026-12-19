@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mythos_live/src/core/services/auth_service.dart';
 import 'package:mythos_live/src/features/wallet/coin_wallet.dart';
 import 'package:mythos_live/src/features/wallet/presentation/coins_sheet.dart';
+import 'package:mythos_live/src/features/wallet/sign_in_bonus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 CoinWalletState _wallet({
@@ -140,6 +141,26 @@ void main() {
     expect(_shownBalance(tester), '128');
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('coins_sheet_seen_balance'), 128);
+  });
+
+  testWidgets('the sign-in bonus is a card of its own while it is open',
+      (tester) async {
+    debugSignInAvailable = true;
+    addTearDown(() => debugSignInAvailable = null);
+    await _open(tester, _wallet(), inChat: false);
+    expect(find.text('Sign in for +100 coins'), findsOneWidget);
+    // Not listed twice.
+    expect(find.byKey(const ValueKey('earn_link')), findsNothing);
+  });
+
+  testWidgets('once the bonus is had, it is a ticked row, not a card',
+      (tester) async {
+    debugSignInAvailable = true;
+    addTearDown(() => debugSignInAvailable = null);
+    await _open(tester, _wallet(collected: {'link'}), inChat: false);
+    expect(find.byKey(const ValueKey('coins_sheet_sign_in_bonus')),
+        findsNothing);
+    expect(find.byKey(const ValueKey('earn_link')), findsOneWidget);
   });
 
   testWidgets('a first look starts from 0 and lands on the balance',
