@@ -255,4 +255,31 @@ void main() {
     expect(old.keepsakes, isEmpty);
     expect(CoinWalletState.fromCacheJson({'enabled': false}), isNull);
   });
+
+  group('earn checklist', () {
+    test('once-only bonuses and the last daily are read off the wallet', () {
+      final state = CoinWalletState.fromResponse({
+        'enabled': true,
+        'wallet': {
+          'balance': 120,
+          'collected': ['link'],
+          'last_daily_on': '2026-12-19',
+        },
+      })!;
+      expect(state.collected, {'link'});
+      expect(state.dailyClaimedOn(DateTime(2026, 12, 19, 23, 59)), isTrue);
+      expect(state.dailyClaimedOn(DateTime(2026, 12, 20)), isFalse);
+      // A chat turn moves only the balance; the ticks must survive it.
+      expect(state.copyWith(balance: 128).collected, {'link'});
+    });
+
+    test('an older worker that says nothing ticks nothing', () {
+      final state = CoinWalletState.fromResponse({
+        'enabled': true,
+        'wallet': {'balance': 120},
+      })!;
+      expect(state.collected, isNull);
+      expect(state.dailyClaimedOn(DateTime(2026, 12, 19)), isFalse);
+    });
+  });
 }

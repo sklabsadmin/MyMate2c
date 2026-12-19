@@ -102,6 +102,15 @@ class CoinWalletState {
   /// from the ledger. 0 or 1 draws nothing; 2+ is a streak worth saying.
   final int streakDays;
 
+  /// The once-only faucets this wallet has already had, by server key
+  /// (link/profile). Null where the worker does not say (an older worker):
+  /// the sheet then ticks nothing it cannot vouch for.
+  final Set<String>? collected;
+
+  /// The user's own local date (YYYY-MM-DD) of their last daily, as the
+  /// server recorded it. Null when never claimed or not sent.
+  final String? lastDailyOn;
+
   /// What the latest sync or chat turn granted — consumed once by the UI for
   /// a toast (see [CoinWalletNotifier.takeGrants]), never persisted.
   final List<CoinGrant> lastGranted;
@@ -133,12 +142,22 @@ class CoinWalletState {
     this.keepsakes = const [],
     this.grantValues = const {},
     this.streakDays = 0,
+    this.collected,
+    this.lastDailyOn,
     this.lastGranted = const [],
     this.lifetimePurchased = 0,
     this.freeUnspent = 0,
     this.paidUnspent = 0,
     this.packs = const {},
   });
+
+  /// Whether the daily was claimed on [today] (the device's calendar).
+  bool dailyClaimedOn(DateTime today) {
+    final d = '${today.year.toString().padLeft(4, '0')}-'
+        '${today.month.toString().padLeft(2, '0')}-'
+        '${today.day.toString().padLeft(2, '0')}';
+    return lastDailyOn == d;
+  }
 
   /// The keepsakes [characterId] holds from this person, oldest first. A
   /// pendant known only from the older `pendants` list is included, undated.
@@ -179,6 +198,8 @@ class CoinWalletState {
       keepsakes: keepsakes ?? this.keepsakes,
       grantValues: grantValues,
       streakDays: streakDays,
+      collected: collected,
+      lastDailyOn: lastDailyOn,
       lastGranted: lastGranted ?? this.lastGranted,
       lifetimePurchased: lifetimePurchased,
       // A chat turn moves the balance but says nothing about the split; the
@@ -275,6 +296,12 @@ class CoinWalletState {
               .map((k, v) => MapEntry(k.toString(), _asInt(v)))
           : const {},
       streakDays: _asInt(wallet['streak_days']),
+      collected: wallet['collected'] is List
+          ? {for (final r in wallet['collected'] as List) '$r'}
+          : null,
+      lastDailyOn: wallet['last_daily_on'] is String
+          ? wallet['last_daily_on'] as String
+          : null,
       lastGranted: parseGrants(data['granted']),
       lifetimePurchased: _asInt(wallet['lifetime_purchased']),
       freeUnspent: _asInt(wallet['free_unspent']),

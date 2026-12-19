@@ -24,6 +24,7 @@ import '../../../core/data/characters.dart';
 import '../../../core/data/remote_catalogue.dart';
 import '../../character/presentation/character_profile_screen.dart';
 import '../../../core/services/revenue_cat_service.dart';
+import '../../wallet/presentation/mythos_coin.dart';
 import '../../wallet/coin_wallet.dart';
 import '../../wallet/presentation/coin_chip.dart';
 import '../../wallet/presentation/coin_claim_screen.dart';
@@ -4024,8 +4025,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.paid,
-                        size: 14, color: theme.colorScheme.secondary),
+                    const MythosCoin(size: 14),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(

@@ -576,6 +576,25 @@ test('reading the wallet grants nothing and creates no wallet row', async () => 
     assert.equal(claim.json.wallet.balance, 100);
 });
 
+test('the wallet says which once-only bonuses were had, and the last daily date', async () => {
+    // For the sheet's checklist: a tick beside a bonus that will not pay
+    // again, and beside today's daily. Nothing had reads as an empty list.
+    const { env, db } = coinsEnv();
+    const fresh = await callGet(env);
+    assert.deepEqual(fresh.json.wallet.collected, []);
+    assert.equal(fresh.json.wallet.last_daily_on, null);
+
+    const claim = await callSync(env, { localDate: '2026-08-22' });
+    assert.equal(claim.json.wallet.last_daily_on, '2026-08-22');
+    assert.deepEqual(claim.json.wallet.collected, []);
+
+    db.prepare(
+        "INSERT INTO coin_ledger (id, user_id, delta, kind, reason) VALUES (?, ?, 200, 'grant', 'profile')"
+    ).run('grant:profile:' + USER, USER);
+    const after = await callGet(env);
+    assert.deepEqual(after.json.wallet.collected, ['profile']);
+});
+
 test('a missed day resets the streak — three claims are not three in a row', async () => {
     // The streak counts consecutive user-local dates back from the newest
     // daily claim. Its refs ARE the dates (the grant's idempotency key), so
