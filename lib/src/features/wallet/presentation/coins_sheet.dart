@@ -10,6 +10,7 @@ import '../../../core/data/remote_catalogue.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/storage_service.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/app_theme.dart';
 import 'mythos_coin.dart';
@@ -234,6 +235,17 @@ Future<void> showCoinsSheet(
         final balance = wallet?.balance ?? 0;
         final prices = wallet?.tributePrices ?? const <String, int>{};
         final grants = wallet?.grantValues ?? const <String, int>{};
+        final offered = offeredTributeOptions(prices);
+        // One gift says what it would take, not all of them: the cheapest
+        // one still out of reach. The others stay a tap from the store, just
+        // without the red line, so the list reads as gifts rather than
+        // things they cannot have. [offered] is cheapest first once priced.
+        final nudgeItem = offered
+            .where((o) =>
+                (prices[o.item] ?? 0) > balance &&
+                !(o.once && (wallet?.holds(o.item, characterId) ?? false)))
+            .map((o) => o.item)
+            .firstOrNull;
 
         // Closes the sheet, then hands over to the store — in that order, so
         // the store is pushed from the chat, not stacked on a closing sheet.
@@ -304,39 +316,46 @@ Future<void> showCoinsSheet(
                     ),
                   ),
                   const SizedBox(height: 8),
-                  for (final option in offeredTributeOptions(prices))
-                    Builder(builder: (context) {
-                      final price = prices[option.item] ?? 0;
-                      final affordable = price > 0 && balance >= price;
-                      return _TributeRow(
-                        option: option,
-                        price: price,
-                        // A keepsake already given reads "Worn"/"Given"
-                        // instead of a price — it cannot be bought twice, and
-                        // offering it again would look like a way to waste
-                        // the coins.
-                        held: option.once &&
-                            (wallet?.holds(option.item, characterId) ?? false),
-                        enabled: affordable,
-                        // Priced but unaffordable, where coins can be bought:
-                        // the row stays live and leads to the store, saying
-                        // how many more it needs. Unpriced (no wallet read
-                        // yet), or nowhere to buy, it stays disabled.
-                        shortfall: !affordable && price > 0 &&
-                                onGetCoins != null
-                            ? price - balance
-                            : 0,
-                        onTap: () {
-                          if (affordable) {
-                            Navigator.of(sheetContext).pop();
-                            onTribute(option.item, price);
-                          } else {
-                            getCoins('${option.label} costs $price coins. '
-                                'You have $balance.');
-                          }
-                        },
-                      );
-                    }),
+                  for (final option in offered)
+                    Builder(
+                      builder: (context) {
+                        final price = prices[option.item] ?? 0;
+                        final affordable = price > 0 && balance >= price;
+                        return _TributeRow(
+                          option: option,
+                          price: price,
+                          // A keepsake already given reads "Worn"/"Given"
+                          // instead of a price — it cannot be bought twice, and
+                          // offering it again would look like a way to waste
+                          // the coins.
+                          held:
+                              option.once &&
+                              (wallet?.holds(option.item, characterId) ??
+                                  false),
+                          enabled: affordable,
+                          // Priced but unaffordable, where coins can be bought:
+                          // the row stays live and leads to the store, saying
+                          // how many more it needs. Unpriced (no wallet read
+                          // yet), or nowhere to buy, it stays disabled.
+                          shortfall:
+                              !affordable && price > 0 && onGetCoins != null
+                              ? price - balance
+                              : 0,
+                          nudge: option.item == nudgeItem,
+                          onTap: () {
+                            if (affordable) {
+                              Navigator.of(sheetContext).pop();
+                              onTribute(option.item, price);
+                            } else {
+                              getCoins(
+                                '${option.label} costs $price coins. '
+                                'You have $balance.',
+                              );
+                            }
+                          },
+                        );
+                      },
+                    ),
                 ],
                 const SizedBox(height: 18),
                 Text(
@@ -476,6 +495,10 @@ class _TributeRow extends StatelessWidget {
   /// Coins still needed, when the row is unaffordable but can lead to the
   /// store. 0 means "not that case" (affordable, held, or nowhere to buy).
   final int shortfall;
+
+  /// Whether this row says "Needs N more coins" in red. Only the cheapest
+  /// gift out of reach does; the rest keep their own line.
+  final bool nudge;
   final VoidCallback onTap;
 
   const _TributeRow({
@@ -485,6 +508,7 @@ class _TributeRow extends StatelessWidget {
     required this.onTap,
     this.held = false,
     this.shortfall = 0,
+    this.nudge = false,
   });
 
   @override
@@ -554,18 +578,21 @@ class _TributeRow extends StatelessWidget {
                       Text(
                         held
                             ? option.heldDetail
-                            : toStore
-                                ? 'Needs $shortfall more coins — tap to get them'
-                                : option.detail,
+                            : toStore && nudge
+                            ? shortfall == 1
+                                ? 'Needs 1 more coin — tap to get it'
+                                : 'Needs $shortfall more coins — tap to get them'
+                            : option.detail,
                         style: GoogleFonts.lato(
-                          color: toStore
+                          color: toStore && nudge
                               ? AppTheme.primaryColor
                               : enabled || held
                                   ? AppTheme.mutedInkColor
                                   : AppTheme.faintInkColor,
                           fontSize: 12,
-                          fontWeight:
-                              toStore ? FontWeight.w600 : FontWeight.normal,
+                          fontWeight: toStore && nudge
+                              ? FontWeight.w600
+                              : FontWeight.normal,
                         ),
                       ),
                     ],
@@ -621,16 +648,39 @@ class _CoinsHeader extends StatefulWidget {
 
 class _CoinsHeaderState extends State<_CoinsHeader>
     with SingleTickerProviderStateMixin {
+  /// The balance as this person last saw it here, kept between launches so
+  /// the number only climbs when coins have actually arrived since.
+  static const String kSeenKey = 'coins_sheet_seen_balance';
+
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 900),
   );
-  int _from = 0;
+
+  /// Where the count starts. The balance itself until the last-seen figure
+  /// is read, so nothing counts up from 0 by mistake.
+  late int _from = widget.balance;
 
   @override
   void initState() {
     super.initState();
-    _controller.forward();
+    _start();
+  }
+
+  /// The coin turns on every opening; the number moves only by what changed
+  /// since the last look. A first look ever counts up from 0.
+  Future<void> _start() async {
+    int? seen;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      seen = prefs.getInt(kSeenKey);
+      await prefs.setInt(kSeenKey, widget.balance);
+    } catch (_) {
+      // Restricted storage: no count, the coin still turns.
+    }
+    if (!mounted) return;
+    _from = seen ?? 0;
+    _controller.forward(from: 0);
   }
 
   @override
@@ -639,6 +689,9 @@ class _CoinsHeaderState extends State<_CoinsHeader>
     if (old.balance != widget.balance) {
       _from = old.balance;
       _controller.forward(from: 0);
+      SharedPreferences.getInstance()
+          .then((p) => p.setInt(kSeenKey, widget.balance))
+          .catchError((_) => false);
     }
   }
 
