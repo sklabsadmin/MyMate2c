@@ -3373,11 +3373,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       onTribute: _entryGateActive || _claimedGrants.isNotEmpty
           ? null
           : _sendTribute,
-      // Null where nothing can be bought (web): the sheet then hides its buy
-      // button and keeps unaffordable tributes disabled.
-      onGetCoins: RevenueCatService.isSupported
-          ? (reason) => _openCoinStore(reason: reason)
-          : null,
+      // Always offered (Adam, 2026-12-18): the sheet shows "Buy More Coins"
+      // everywhere, and where nothing is on sale yet the store says so.
+      onGetCoins: (reason) => _openCoinStore(reason: reason),
     );
   }
 

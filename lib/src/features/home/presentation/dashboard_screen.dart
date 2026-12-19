@@ -340,12 +340,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 onTap: () => showCoinsSheet(
                                   context,
                                   ref: ref,
-                                  // The sheet's "Get more coins" button,
-                                  // where purchases exist (iOS).
-                                  onGetCoins: RevenueCatService.isSupported
-                                      ? (reason) =>
-                                          context.push('/coins', extra: reason)
-                                      : null,
+                                  // The sheet's "Buy More Coins" button.
+                                  // Always there (Adam, 2026-12-18): where
+                                  // nothing is on sale yet the store says so.
+                                  onGetCoins: (reason) => context.push(
+                                    '/coins',
+                                    extra: reason,
+                                  ),
                                 ),
                               )
                             else

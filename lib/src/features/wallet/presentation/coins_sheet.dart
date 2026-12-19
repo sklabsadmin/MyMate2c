@@ -203,9 +203,9 @@ String? giftRewardAsset(String? characterId, String item) =>
 /// title, Lato body, and a quiet way out — the app's one established way of
 /// asking for something.
 ///
-/// [onGetCoins] opens the coin store, called AFTER the sheet has closed. Null
-/// where nothing can be bought (web), which hides every buy affordance and
-/// leaves unaffordable tributes disabled as before. With it, an unaffordable
+/// [onGetCoins] opens the coin store, called AFTER the sheet has closed. Both
+/// callers always pass it, so "Buy More Coins" shows everywhere; null hides
+/// every buy affordance and leaves unaffordable tributes disabled. With it, an unaffordable
 /// tribute is no longer a dead end: tapping it goes to the store, carrying a
 /// line that says what it costs and what the player has.
 Future<void> showCoinsSheet(
@@ -317,7 +317,7 @@ Future<void> showCoinsSheet(
                     onPressed: () => getCoins(),
                     icon: const Icon(Icons.add_circle_outline, size: 20),
                     label: Text(
-                      'Get more coins',
+                      'Buy More Coins',
                       style: GoogleFonts.outfit(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
