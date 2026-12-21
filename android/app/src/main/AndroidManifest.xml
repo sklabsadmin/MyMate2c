@@ -58,6 +58,19 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="mythoslive" />
             </intent-filter>
+            <!-- App Links: a /c/<character> share link opens that chat in the
+                 app when it is installed (the web app otherwise). Verified
+                 against /.well-known/assetlinks.json, which the worker serves
+                 (backend/src/app_links.js) with the Play app-signing key. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="chat.deeploveechoes.com" />
+                <data android:host="chat.deeplovepoems.com" />
+                <data android:pathPrefix="/c/" />
+            </intent-filter>
         </activity>
 
         <!-- flutter_local_notifications: scheduled (zonedSchedule) reminders

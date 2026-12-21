@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'core/routing/deep_link.dart';
 import 'core/theme/app_theme.dart';
 
 import 'core/services/notification_service.dart';
@@ -266,6 +267,10 @@ class _AIAppState extends ConsumerState<AIApp> {
       // Deep links (and reloads on a sub-route) would otherwise skip the
       // gate entirely, so bounce them back to it until it has been passed.
       redirect: (context, state) {
+        // mythoslive://c/zeus arrives with "c" as the host; put it back in
+        // the path so it matches /c/:characterId like the https link does.
+        final scheme = deepLinkRedirect(state.uri);
+        if (scheme != null) return scheme;
         if (!AppConfig.showMaintenanceGate) return null;
         if (AppConfig.maintenanceGateBypassed) return null;
         if (state.uri.path == '/wip') return null;

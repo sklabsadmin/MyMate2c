@@ -27,6 +27,7 @@ import {
     mediaPayload,
 } from "./media.js";
 import { serveMediaFile } from "./media_files.js";
+import { serveAppLinkFile } from "./app_links.js";
 import {
     leaderboards,
     leaderboardSummary,
@@ -57,6 +58,17 @@ export default {
             if (!url.pathname.startsWith("/admin") && !url.pathname.startsWith("/api/admin")) {
                 return Response.redirect(`${url.origin}/admin`, 302);
             }
+        }
+
+        // Universal links / App Links: the files that let /c/<id> open the
+        // installed app. app_links.js.
+        if ((request.method === "GET" || request.method === "HEAD") &&
+            (url.pathname.startsWith("/.well-known/") || url.pathname === "/apple-app-site-association")) {
+            const file = serveAppLinkFile(url.pathname);
+            if (file) return file;
+            // Anything else under /.well-known/ is the static host's, as it
+            // was before this path was routed through the worker.
+            return env.ASSETS.fetch(request);
         }
 
         // Aphrodite's photos, stickers and clips (web/media/). Served here and
