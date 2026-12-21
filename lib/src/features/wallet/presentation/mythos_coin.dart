@@ -57,7 +57,7 @@ class _MythosCoinPainter extends CustomPainter {
     canvas.drawCircle(Offset.zero, r, Paint()..color = color);
     // The engraving is the darker gold the app uses for gold text, so the
     // face reads on the light theme where white on gold would not.
-    final engraving = AppTheme.goldInkColor.withOpacity(0.7);
+    final engraving = AppTheme.goldInkColor.withValues(alpha: 0.7);
     canvas.drawCircle(
       Offset.zero,
       r * 0.78,

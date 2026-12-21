@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
-import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, listEquals, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/services/auth_service.dart';
@@ -1041,6 +1043,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // they simply resume the conversation from where the old bundle left it.
     final shouldOpen = startOpening && _entryGateStartsOpening;
     await _claimThenOpen(shouldOpen);
+  }
+
+  /// Whether the claim screen offers "More coins in the app": on the website
+  /// only, and not in an Android browser, where an App Store link leads
+  /// nowhere useful (Adam, 20 Dec 2026).
+  bool get _offersAppStore =>
+      kIsWeb && defaultTargetPlatform != TargetPlatform.android;
+
+  /// Opens Mythos Live's App Store page in a new tab.
+  Future<void> _openAppStore() async {
+    final url =
+        RemoteCatalogue.current.updateUrl['ios'] ?? AppConfig.appStoreUrl;
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // Nothing to recover: the conversation carries on either way.
+    }
   }
 
   /// Whether there can be coins to claim: on in this build, and not switched
@@ -4458,6 +4479,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               streakDays:
                   ref.read(coinWalletProvider).value?.streakDays ?? 0,
               signInBonus: watchSignInBonus(ref),
+              onGetApp: _offersAppStore ? _openAppStore : null,
               onCollect: _dismissCoinClaim,
             ),
           if (_entryGateActive)

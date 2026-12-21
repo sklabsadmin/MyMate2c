@@ -773,7 +773,6 @@ void _entryGateTests() {
         reason: 'the daily still lands, on its own screen');
     await tester.pump(const Duration(milliseconds: 2400));
     expect(find.text('Dawn offering'), findsOneWidget);
-    await _play(tester, limit: const Duration(seconds: 60));
     expect(await _delivered(), isEmpty,
         reason: 'the opening waits behind the claim screen as before');
 

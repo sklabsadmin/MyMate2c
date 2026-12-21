@@ -112,7 +112,7 @@ void main() {
     expect(find.textContaining('Needs 400'), findsNothing);
     expect(find.textContaining('Needs 1400'), findsNothing);
     // The quiet ones still lead to the store.
-    await tester.tap(find.text('Designer Bag'));
+    await tester.tap(find.text('Pendant'));
     await tester.pumpAndSettle();
     expect(reasons.single, contains('500 coins'));
   });

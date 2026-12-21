@@ -22,7 +22,8 @@ import '../coin_wallet.dart';
 /// fills, and the conversation begins with no second button to press. A tap
 /// anywhere skips the rest of the celebration. There is deliberately no
 /// "Collect" or "Buy more coins" button here any more; the store is reached
-/// from the coin chip in the DM.
+/// from the coin chip in the conversation. The one exception is the
+/// website's "More coins in the app" (see [CoinClaimScreen.onGetApp]).
 class CoinClaimScreen extends StatefulWidget {
   /// What was just granted, in the order the server listed it.
   final List<CoinGrant> grants;
@@ -42,12 +43,23 @@ class CoinClaimScreen extends StatefulWidget {
   /// way in is the coin sheet and the nudge in the DM.
   final int? signInBonus;
 
+  /// Opens Mythos Live's App Store page, for the one button this screen has:
+  /// "More coins in the app". Only the website passes it (Adam, 20 Dec 2026),
+  /// and only where the App Store makes sense (not an Android browser); null
+  /// draws nothing. Installing gives a new player their welcome coins again
+  /// in the app. Tapping it also lets the conversation begin, as any tap does.
+  final VoidCallback? onGetApp;
+
   /// Dismisses this screen and lets the conversation begin. Called once:
   /// when the celebration has played, or at a tap.
   final VoidCallback onCollect;
 
   /// How long the finished celebration stays up before it clears itself.
   static const Duration hold = Duration(milliseconds: 900);
+
+  /// The longer hold when the App Store button is showing, so there is time
+  /// to read it and tap it before the screen clears itself.
+  static const Duration holdWithAppOffer = Duration(milliseconds: 4000);
 
   /// The purse filling. See [_CoinClaimScreenState].
   static const Duration fill = Duration(milliseconds: 2200);
@@ -59,6 +71,7 @@ class CoinClaimScreen extends StatefulWidget {
     required this.onCollect,
     this.streakDays = 0,
     this.signInBonus,
+    this.onGetApp,
   });
 
   @override
@@ -82,7 +95,13 @@ class _CoinClaimScreenState extends State<CoinClaimScreen>
     // Clears itself once the purse has filled and been seen. Timed, not
     // chained to the animation, so reduce-motion (which shows everything at
     // once) gets the same reading time.
-    _leave = Timer(CoinClaimScreen.fill + CoinClaimScreen.hold, _collect);
+    _leave = Timer(
+      CoinClaimScreen.fill +
+          (widget.onGetApp != null
+              ? CoinClaimScreen.holdWithAppOffer
+              : CoinClaimScreen.hold),
+      _collect,
+    );
     // Started in initState rather than on a post-frame callback: this screen is
     // put up by the same setState that hides the entry card, so the first frame
     // it is built into is already the one the visitor sees.
@@ -97,6 +116,11 @@ class _CoinClaimScreenState extends State<CoinClaimScreen>
     _collected = true;
     _leave?.cancel();
     widget.onCollect();
+  }
+
+  void _getApp() {
+    widget.onGetApp?.call();
+    _collect();
   }
 
   @override
@@ -349,6 +373,43 @@ class _CoinClaimScreenState extends State<CoinClaimScreen>
                   height: 1.4,
                 ),
               ),
+              if (widget.onGetApp != null) ...[
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('coin_claim_get_app'),
+                    onPressed: _getApp,
+                    icon: const Icon(Icons.apple, size: 22),
+                    label: Text(
+                      'More coins in the app',
+                      style: GoogleFonts.lato(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.inkColor,
+                      side: BorderSide(
+                          color: Theme.of(context).colorScheme.secondary,
+                          width: 1.5),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Get Mythos Live on the App Store',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.lato(
+                    color: AppTheme.faintInkColor,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
             ],
           ),
