@@ -54,6 +54,10 @@
       // serve the character's share card. Without this the asset handler
       // answers first and every link previews identically.
       "/c/*",
+      // Universal links / App Links: Apple and Google fetch these to let
+      // /c/* links open the installed app (backend/src/app_links.js).
+      "/.well-known/*",
+      "/apple-app-site-association",
       // Photos and clips: the worker answers Range, which the static host
       // does not (backend/src/media_files.js).
       "/media/*"
