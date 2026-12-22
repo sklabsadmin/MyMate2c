@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,8 +9,14 @@ import '../../../core/data/characters.dart';
 import '../../../core/data/remote_catalogue.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/storage_service.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../core/theme/app_theme.dart';
+import 'mythos_coin.dart';
+import '../../auth/presentation/sign_in_sheet.dart';
 import '../coin_wallet.dart';
+import '../sign_in_bonus.dart';
 
 /// The tribute a player can offer a character, priced by the server.
 /// One gift in the catalogue. The price is NOT here: it arrives with every
@@ -203,9 +210,9 @@ String? giftRewardAsset(String? characterId, String item) =>
 /// title, Lato body, and a quiet way out — the app's one established way of
 /// asking for something.
 ///
-/// [onGetCoins] opens the coin store, called AFTER the sheet has closed. Null
-/// where nothing can be bought (web), which hides every buy affordance and
-/// leaves unaffordable tributes disabled as before. With it, an unaffordable
+/// [onGetCoins] opens the coin store, called AFTER the sheet has closed. Both
+/// callers always pass it, so "Buy More Coins" shows everywhere; null hides
+/// every buy affordance and leaves unaffordable tributes disabled. With it, an unaffordable
 /// tribute is no longer a dead end: tapping it goes to the store, carrying a
 /// line that says what it costs and what the player has.
 Future<void> showCoinsSheet(
@@ -216,6 +223,9 @@ Future<void> showCoinsSheet(
   void Function(String item, int price)? onTribute,
   void Function(String? reason)? onGetCoins,
 }) {
+  // The page the sheet opens over. Inside the builder `context` is the
+  // sheet's own, which is closing by the time sign-in opens.
+  final pageContext = context;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
@@ -225,12 +235,38 @@ Future<void> showCoinsSheet(
     useSafeArea: true,
     builder: (sheetContext) => Consumer(
       builder: (context, sheetRef, _) {
-        final theme = Theme.of(context);
-        final gold = theme.colorScheme.secondary;
         final wallet = sheetRef.watch(coinWalletProvider).value;
         final balance = wallet?.balance ?? 0;
         final prices = wallet?.tributePrices ?? const <String, int>{};
         final grants = wallet?.grantValues ?? const <String, int>{};
+        final offered = offeredTributeOptions(prices);
+        // The sign-in bonus while it is still to be had: a card of its own
+        // near the top, in place of its row in "How to earn".
+        final signInBonus = watchSignInBonus(sheetRef);
+        // Sign-in opens from the page underneath, once this sheet has gone.
+        void signIn() {
+          Navigator.of(sheetContext).pop();
+          if (!pageContext.mounted) return;
+          showSignInSheet(
+            pageContext,
+            ref,
+            // The sign-in sheet states the bonus itself.
+            title: 'Keep your coins safe',
+            message: 'Your coins and conversations are saved to your account, so they '
+                'are safe if you lose or replace this device.',
+          );
+        }
+
+        // One gift says what it would take, not all of them: the cheapest
+        // one still out of reach. The others stay a tap from the store, just
+        // without the red line, so the list reads as gifts rather than
+        // things they cannot have. [offered] is cheapest first once priced.
+        final nudgeItem = offered
+            .where((o) =>
+                (prices[o.item] ?? 0) > balance &&
+                !(o.once && (wallet?.holds(o.item, characterId) ?? false)))
+            .map((o) => o.item)
+            .firstOrNull;
 
         // Closes the sheet, then hands over to the store — in that order, so
         // the store is pushed from the chat, not stacked on a closing sheet.
@@ -260,53 +296,13 @@ Future<void> showCoinsSheet(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(Icons.paid, color: gold, size: 34),
-                const SizedBox(height: 10),
-                Text(
-                  'Your Coins',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.playfairDisplay(
-                    color: AppTheme.inkColor,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
-                  ),
+                // The coin, the balance counting up under it, and the ♥
+                // level with its bar (the level moved here from the header on
+                // 2026-08-20: gifts raise it, so it sits beside them).
+                _CoinsHeader(
+                  balance: balance,
+                  score: sheetRef.watch(userScoreProvider),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '$balance',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.lato(
-                    color: AppTheme.goldInkColor,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                // The ♥ meter lives here now: the chip took its header slot
-                // (decision 2026-08-20), and tributes move it, so the level
-                // belongs beside the thing that raises it.
-                Builder(builder: (context) {
-                  final score = sheetRef.watch(userScoreProvider);
-                  final level = 1 + (score ~/ 10);
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.favorite,
-                            size: 13, color: theme.primaryColor),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Level $level',
-                          style: GoogleFonts.lato(
-                            color: AppTheme.mutedInkColor,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
                 // Buying, right under the number it changes. Every coin moment
                 // reaches the store from here: the chip opens this sheet, and
                 // so does a tribute the player cannot afford.
@@ -317,7 +313,7 @@ Future<void> showCoinsSheet(
                     onPressed: () => getCoins(),
                     icon: const Icon(Icons.add_circle_outline, size: 20),
                     label: Text(
-                      'Get more coins',
+                      'Buy More Coins',
                       style: GoogleFonts.outfit(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
@@ -328,6 +324,10 @@ Future<void> showCoinsSheet(
                       elevation: 1,
                     ),
                   ),
+                ],
+                if (signInBonus != null) ...[
+                  const SizedBox(height: 10),
+                  _SignInBonusCard(amount: signInBonus, onTap: signIn),
                 ],
                 if (onTribute != null && characterName != null) ...[
                   const SizedBox(height: 18),
@@ -341,39 +341,46 @@ Future<void> showCoinsSheet(
                     ),
                   ),
                   const SizedBox(height: 8),
-                  for (final option in offeredTributeOptions(prices))
-                    Builder(builder: (context) {
-                      final price = prices[option.item] ?? 0;
-                      final affordable = price > 0 && balance >= price;
-                      return _TributeRow(
-                        option: option,
-                        price: price,
-                        // A keepsake already given reads "Worn"/"Given"
-                        // instead of a price — it cannot be bought twice, and
-                        // offering it again would look like a way to waste
-                        // the coins.
-                        held: option.once &&
-                            (wallet?.holds(option.item, characterId) ?? false),
-                        enabled: affordable,
-                        // Priced but unaffordable, where coins can be bought:
-                        // the row stays live and leads to the store, saying
-                        // how many more it needs. Unpriced (no wallet read
-                        // yet), or nowhere to buy, it stays disabled.
-                        shortfall: !affordable && price > 0 &&
-                                onGetCoins != null
-                            ? price - balance
-                            : 0,
-                        onTap: () {
-                          if (affordable) {
-                            Navigator.of(sheetContext).pop();
-                            onTribute(option.item, price);
-                          } else {
-                            getCoins('${option.label} costs $price coins. '
-                                'You have $balance.');
-                          }
-                        },
-                      );
-                    }),
+                  for (final option in offered)
+                    Builder(
+                      builder: (context) {
+                        final price = prices[option.item] ?? 0;
+                        final affordable = price > 0 && balance >= price;
+                        return _TributeRow(
+                          option: option,
+                          price: price,
+                          // A keepsake already given reads "Worn"/"Given"
+                          // instead of a price — it cannot be bought twice, and
+                          // offering it again would look like a way to waste
+                          // the coins.
+                          held:
+                              option.once &&
+                              (wallet?.holds(option.item, characterId) ??
+                                  false),
+                          enabled: affordable,
+                          // Priced but unaffordable, where coins can be bought:
+                          // the row stays live and leads to the store, saying
+                          // how many more it needs. Unpriced (no wallet read
+                          // yet), or nowhere to buy, it stays disabled.
+                          shortfall:
+                              !affordable && price > 0 && onGetCoins != null
+                              ? price - balance
+                              : 0,
+                          nudge: option.item == nudgeItem,
+                          onTap: () {
+                            if (affordable) {
+                              Navigator.of(sheetContext).pop();
+                              onTribute(option.item, price);
+                            } else {
+                              getCoins(
+                                '${option.label} costs $price coins. '
+                                'You have $balance.',
+                              );
+                            }
+                          },
+                        );
+                      },
+                    ),
                 ],
                 const SizedBox(height: 18),
                 Text(
@@ -390,22 +397,76 @@ Future<void> showCoinsSheet(
                 // down here, because the last time they were, replyGrant was
                 // retuned server-side from 1 to 8 and this list carried on
                 // advertising the old number to everyone who opened it.
-                _EarnRow(Icons.wb_twilight, 'Return each day',
-                    _grant(grants, 'daily')),
-                _EarnRow(
-                  Icons.chat_bubble_outline,
-                  'Every reply in a conversation'
-                  '${wallet != null && wallet.replyGrantCap > 0 ? ' (${wallet.replyGrantsToday}/${wallet.replyGrantCap} today)' : ''}',
-                  _grant(grants, 'reply'),
+                Builder(
+                  // Named apart from the caller's [context]: sign-in opens
+                  // from the page underneath, after this sheet has closed.
+                  builder: (rowContext) {
+                    final authed =
+                        sheetRef.watch(authProvider).value?.authenticated ??
+                        false;
+                    final collected = wallet?.collected;
+                    final dailyDone =
+                        wallet?.dailyClaimedOn(DateTime.now()) ?? false;
+                    final streak = wallet?.streakDays ?? 0;
+                    final cap = wallet?.replyGrantCap ?? 0;
+                    final replies = wallet?.replyGrantsToday ?? 0;
+                    // Signed in is as good as collected where an older worker
+                    // does not say: the link bonus is paid at sign-in.
+                    final linkDone =
+                        collected?.contains('link') ?? authed;
+                    final profileDone = collected?.contains('profile') ?? false;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _EarnRow(
+                          key: const ValueKey('earn_daily'),
+                          icon: Icons.wb_twilight,
+                          label: 'Return each day',
+                          amount: _grant(grants, 'daily'),
+                          done: dailyDone,
+                          note: streak >= 2 ? '$streak days in a row' : null,
+                          noteIcon: Icons.local_fire_department,
+                        ),
+                        _EarnRow(
+                          key: const ValueKey('earn_reply'),
+                          icon: Icons.chat_bubble_outline,
+                          label: 'Every reply in a conversation',
+                          amount: _grant(grants, 'reply'),
+                          done: cap > 0 && replies >= cap,
+                          note: cap > 0 ? '$replies of $cap today' : null,
+                          progress: cap > 0 ? replies / cap : null,
+                        ),
+                        if (signInOnThisPlatform && signInBonus == null)
+                          _EarnRow(
+                            key: const ValueKey('earn_link'),
+                            icon: Icons.account_circle_outlined,
+                            label: AuthNotifier.appleAvailable
+                                ? 'Sign in with Apple or Google'
+                                : 'Sign in with Google',
+                            amount: _grant(grants, 'link'),
+                            done: linkDone,
+                            onTap: linkDone || authed
+                                ? null
+                                : signIn,
+                          ),
+                        _EarnRow(
+                          key: const ValueKey('earn_profile'),
+                          icon: Icons.badge_outlined,
+                          label: 'Complete your profile',
+                          amount: _grant(grants, 'profile'),
+                          done: profileDone,
+                          onTap: profileDone
+                              ? null
+                              : () {
+                                  final router = GoRouter.maybeOf(rowContext);
+                                  Navigator.of(sheetContext).pop();
+                                  router?.go('/my-profile');
+                                },
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                if (AuthNotifier.signInAvailable)
-                  _EarnRow(Icons.account_circle_outlined,
-                      AuthNotifier.appleAvailable
-                          ? 'Sign in with Apple or Google'
-                          : 'Sign in with Google',
-                      _grant(grants, 'link')),
-                _EarnRow(Icons.badge_outlined, 'Complete your profile',
-                    _grant(grants, 'profile')),
                 if (wallet != null && wallet.recent.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   Text(
@@ -454,6 +515,10 @@ class _TributeRow extends StatelessWidget {
   /// Coins still needed, when the row is unaffordable but can lead to the
   /// store. 0 means "not that case" (affordable, held, or nowhere to buy).
   final int shortfall;
+
+  /// Whether this row says "Needs N more coins" in red. Only the cheapest
+  /// gift out of reach does; the rest keep their own line.
+  final bool nudge;
   final VoidCallback onTap;
 
   const _TributeRow({
@@ -463,6 +528,7 @@ class _TributeRow extends StatelessWidget {
     required this.onTap,
     this.held = false,
     this.shortfall = 0,
+    this.nudge = false,
   });
 
   @override
@@ -532,18 +598,21 @@ class _TributeRow extends StatelessWidget {
                       Text(
                         held
                             ? option.heldDetail
-                            : toStore
-                                ? 'Needs $shortfall more coins — tap to get them'
-                                : option.detail,
+                            : toStore && nudge
+                            ? shortfall == 1
+                                ? 'Needs 1 more coin — tap to get it'
+                                : 'Needs $shortfall more coins — tap to get them'
+                            : option.detail,
                         style: GoogleFonts.lato(
-                          color: toStore
+                          color: toStore && nudge
                               ? AppTheme.primaryColor
                               : enabled || held
                                   ? AppTheme.mutedInkColor
                                   : AppTheme.faintInkColor,
                           fontSize: 12,
-                          fontWeight:
-                              toStore ? FontWeight.w600 : FontWeight.normal,
+                          fontWeight: toStore && nudge
+                              ? FontWeight.w600
+                              : FontWeight.normal,
                         ),
                       ),
                     ],
@@ -558,11 +627,10 @@ class _TributeRow extends StatelessWidget {
                     ),
                   )
                 else ...[
-                  Icon(Icons.paid,
-                      size: 14,
-                      color: enabled
-                          ? AppTheme.goldInkColor
-                          : AppTheme.faintInkColor),
+                  Opacity(
+                    opacity: enabled ? 1.0 : 0.45,
+                    child: const MythosCoin(size: 14),
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     price > 0 ? '$price' : '—',
@@ -583,36 +651,364 @@ class _TributeRow extends StatelessWidget {
   }
 }
 
+/// The sign-in bonus as a card of its own, while it is still to be had:
+/// the clearest free coins on the sheet, so it does not sit third in a list.
+class _SignInBonusCard extends StatelessWidget {
+  final int amount;
+  final VoidCallback onTap;
+
+  const _SignInBonusCard({required this.amount, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = Theme.of(context).colorScheme.secondary;
+    return Material(
+      key: const ValueKey('coins_sheet_sign_in_bonus'),
+      color: gold.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: gold.withValues(alpha: 0.7)),
+          ),
+          child: Row(
+            children: [
+              const MythosCoin(size: 30),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Sign in for +$amount coins',
+                      style: GoogleFonts.lato(
+                        color: AppTheme.inkColor,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      'With Apple or Google. Your coins and conversations stay safe.',
+                      style: GoogleFonts.lato(
+                        color: AppTheme.mutedInkColor,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: AppTheme.goldInkColor),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The top of the sheet: the coin, the balance, and the ♥ level.
+///
+/// The coin turns once and the number counts up as the sheet opens, and again
+/// whenever the balance changes while it is open (a pack landing, a reply
+/// grant). With reduce-motion on, everything is simply there.
+class _CoinsHeader extends StatefulWidget {
+  final int balance;
+  final int score;
+
+  const _CoinsHeader({required this.balance, required this.score});
+
+  @override
+  State<_CoinsHeader> createState() => _CoinsHeaderState();
+}
+
+class _CoinsHeaderState extends State<_CoinsHeader>
+    with SingleTickerProviderStateMixin {
+  /// The balance as this person last saw it here, kept between launches so
+  /// the number only climbs when coins have actually arrived since.
+  static const String kSeenKey = 'coins_sheet_seen_balance';
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  /// Where the count starts. The balance itself until the last-seen figure
+  /// is read, so nothing counts up from 0 by mistake.
+  late int _from = widget.balance;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  /// The coin turns on every opening; the number moves only by what changed
+  /// since the last look. A first look ever counts up from 0.
+  Future<void> _start() async {
+    int? seen;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      seen = prefs.getInt(kSeenKey);
+      await prefs.setInt(kSeenKey, widget.balance);
+    } catch (_) {
+      // Restricted storage: no count, the coin still turns.
+    }
+    if (!mounted) return;
+    _from = seen ?? 0;
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void didUpdateWidget(_CoinsHeader old) {
+    super.didUpdateWidget(old);
+    if (old.balance != widget.balance) {
+      _from = old.balance;
+      _controller.forward(from: 0);
+      SharedPreferences.getInstance()
+          .then((p) => p.setInt(kSeenKey, widget.balance))
+          .catchError((_) => false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final gold = theme.colorScheme.secondary;
+    final still = MediaQuery.of(context).disableAnimations;
+    // Ten points a level, the same sum the header's ♥ column always used.
+    final level = 1 + (widget.score ~/ 10);
+    final towards = (widget.score % 10) / 10;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = still ? 1.0 : Curves.easeOutCubic.transform(_controller.value);
+        final shown = (_from + (widget.balance - _from) * t).round();
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                // A breath of glow that swells with the turn and settles.
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: gold.withOpacity(0.35 * math.sin(t * math.pi)),
+                        blurRadius: 22,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                ),
+                // One full turn, landing face-on.
+                MythosCoin(size: 46, spin: (1 - t) * 2 * math.pi),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Your Coins',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.playfairDisplay(
+                color: AppTheme.inkColor,
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Semantics(
+              label: '${widget.balance} coins',
+              excludeSemantics: true,
+              child: Text(
+                '$shown',
+                key: const ValueKey('coins_sheet_balance'),
+                textAlign: TextAlign.center,
+                style: GoogleFonts.lato(
+                  color: AppTheme.goldInkColor,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  // Tabular, so the line does not jitter as it counts.
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.favorite, size: 13, color: theme.primaryColor),
+                const SizedBox(width: 4),
+                Text(
+                  'Level $level',
+                  style: GoogleFonts.lato(
+                    color: AppTheme.mutedInkColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 90,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      key: const ValueKey('coins_sheet_level_bar'),
+                      value: towards * t,
+                      minHeight: 6,
+                      backgroundColor: AppTheme.hairlineColor,
+                      color: theme.primaryColor,
+                      semanticsLabel: 'Progress to level ${level + 1}',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Level ${level + 1}',
+                  style: GoogleFonts.lato(
+                    color: AppTheme.faintInkColor,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One way to earn, as a line of a checklist: a tick once it is had (for
+/// today, or for good), a bar where it fills through the day, and a tap
+/// through to the thing itself where there is somewhere to go.
 class _EarnRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String amount;
-  const _EarnRow(this.icon, this.label, this.amount);
+  final bool done;
+
+  /// A second line: the streak, or today's count.
+  final String? note;
+  final IconData? noteIcon;
+
+  /// 0..1 for a faucet that fills through the day; null draws no bar.
+  final double? progress;
+  final VoidCallback? onTap;
+
+  const _EarnRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.amount,
+    this.done = false,
+    this.note,
+    this.noteIcon,
+    this.progress,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: AppTheme.faintInkColor),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              style: GoogleFonts.lato(
-                  color: AppTheme.mutedInkColor, fontSize: 13.5),
-            ),
+    final gold = Theme.of(context).colorScheme.secondary;
+    return Semantics(
+      button: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          child: Row(
+            children: [
+              Icon(
+                done ? Icons.check_circle : icon,
+                size: 18,
+                color: done ? gold : AppTheme.faintInkColor,
+                semanticLabel: done ? 'Done' : null,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: GoogleFonts.lato(
+                        color: onTap != null
+                            ? AppTheme.inkColor
+                            : AppTheme.mutedInkColor,
+                        fontSize: 13.5,
+                        fontWeight: onTap != null
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                      ),
+                    ),
+                    if (note != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Row(
+                          children: [
+                            if (noteIcon != null) ...[
+                              Icon(noteIcon, size: 13, color: gold),
+                              const SizedBox(width: 3),
+                            ],
+                            Text(
+                              note!,
+                              style: GoogleFonts.lato(
+                                color: noteIcon != null
+                                    ? AppTheme.goldInkColor
+                                    : AppTheme.faintInkColor,
+                                fontSize: 11.5,
+                                fontWeight: noteIcon != null
+                                    ? FontWeight.w700
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (progress != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, right: 24),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: progress!.clamp(0.0, 1.0),
+                            minHeight: 5,
+                            backgroundColor: AppTheme.hairlineColor,
+                            color: gold,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Text(
+                amount,
+                style: GoogleFonts.lato(
+                  color: done ? AppTheme.faintInkColor : AppTheme.goldInkColor,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
+              ),
+              if (onTap != null)
+                Icon(Icons.chevron_right,
+                    size: 18, color: AppTheme.faintInkColor),
+            ],
           ),
-          Text(
-            amount,
-            style: GoogleFonts.lato(
-              color: AppTheme.goldInkColor,
-              fontWeight: FontWeight.w700,
-              fontSize: 13.5,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

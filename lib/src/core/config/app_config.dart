@@ -2,6 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class AppConfig {
+  /// Mythos Live's production App Store page (App Store Connect Apple ID
+  /// 6817279097). The website's claim screen links here for "More coins in
+  /// the app". The catalogue's `app.update_url.ios` wins when it is set, so
+  /// the address can change without a release; this is the fallback.
+  static const String appStoreUrl = 'https://apps.apple.com/app/id6817279097';
+
   // CONFIGURATION
   // --------------------------------------------------------------------------
 
@@ -175,6 +181,9 @@ class AppConfig {
   /// arm b still grants on the tap and still gets the claim screen, as a
   /// surprise rather than a promise. The wallet, chip, gifts and streak are
   /// identical in both arms.
+  ///
+  /// The entry card no longer reads the arm at all (2 Dec 2026): it has one
+  /// label, "Tap to Claim Coins", and "Tap to Talk" is gone for good.
   ///
   /// Retired 2026-10-31 ('entry-cta-20260825' before that): empty here and in
   /// both page-script copies, so no visitor is in arm b and every card makes

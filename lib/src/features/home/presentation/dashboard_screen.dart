@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/config/app_config.dart';
-import '../../../core/services/revenue_cat_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/storage_service.dart';
@@ -340,12 +339,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 onTap: () => showCoinsSheet(
                                   context,
                                   ref: ref,
-                                  // The sheet's "Get more coins" button,
-                                  // where purchases exist (iOS).
-                                  onGetCoins: RevenueCatService.isSupported
-                                      ? (reason) =>
-                                          context.push('/coins', extra: reason)
-                                      : null,
+                                  // The sheet's "Buy More Coins" button.
+                                  // Always there (Adam, 2026-12-18): where
+                                  // nothing is on sale yet the store says so.
+                                  onGetCoins: (reason) => context.push(
+                                    '/coins',
+                                    extra: reason,
+                                  ),
                                 ),
                               )
                             else

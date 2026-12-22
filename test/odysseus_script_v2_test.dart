@@ -44,10 +44,10 @@ const String _p12Question = 'Where should we begin?';
 
 /// The entry card's button, and the title it is built from — restated here
 /// rather than read from the widget for the same reason as the script lines.
-// The card's button is gated on coins being live: 'Tap to Talk' in a dark
-// build (the default in tests, which enable no wallet), 'Tap to Claim Coins'
-// only when a test seeds an enabled wallet.
-const String _enterButton = 'Tap to Talk';
+// The card exists only to hand over coins, so it has one label. With coins
+// off there is no card at all ("Tap to Talk" was retired on 2 Dec 2026), so
+// every test here mounts with a live wallet: _NewWalletNotifier by default.
+const String _enterButton = 'Tap to Claim Coins';
 const String _enterButtonCoins = 'Tap to Claim Coins';
 const String _characterTitle = 'King of Ithaca';
 
@@ -94,8 +94,9 @@ Future<void> _mountChat(
   addTearDown(tester.view.resetDevicePixelRatio);
 
   await tester.pumpWidget(
-    const ProviderScope(
-      child: MaterialApp(
+    ProviderScope(
+      overrides: [coinWalletProvider.overrideWith(_NewWalletNotifier.new)],
+      child: const MaterialApp(
         home: ChatScreen(scenario: _scenario, characterId: 'odysseus'),
       ),
     ),
@@ -574,8 +575,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [coinWalletProvider.overrideWith(_NewWalletNotifier.new)],
+        child: const MaterialApp(
           home: ChatScreen(
             scenario: _scenario,
             characterId: 'odysseus',
@@ -605,7 +607,7 @@ void main() {
 /// The 1.7.1 entry gate — the card over the chat with one button on it.
 
 void _entryGateTests() {
-  testWidgets('the claim screen pays out once, and holds the story until it is collected',
+  testWidgets('the claim screen pays out once, then clears itself and the story begins',
       (tester) async {
     // The button says "Tap to Claim Coins", so the tap owes the visitor a
     // payout — and on a campaign arrival this screen is the only place it can
@@ -653,23 +655,22 @@ void _entryGateTests() {
     expect(container.read(coinWalletProvider).value?.lastGranted, isEmpty,
         reason: 'consumed at the tap — a rebuild cannot pay it a second time');
 
-    // Two minutes of virtual time with the claim up. The same rule the entry
-    // card is built on: not one line may be said to a screen nobody is
-    // looking at. Without the deferral in _enterChat the whole opening plays
-    // out behind this and is gone by the time it is dismissed.
-    await _play(tester, limit: const Duration(seconds: 120));
+    // The purse has filled and the screen is still up: the same rule the
+    // entry card is built on holds here, and not one line has been said to a
+    // screen the visitor is not looking at yet.
     expect(await _delivered(), isEmpty,
         reason: 'the opening must wait behind the claim screen');
-    expect(find.byKey(const ValueKey('coin_claim_surface')), findsOneWidget,
-        reason: 'and nothing dismisses it but the button');
+    expect(find.byKey(const ValueKey('coin_claim_surface')), findsOneWidget);
 
-    // Collecting resumes exactly what the entry tap deferred.
-    await tester.tap(find.text('Collect and begin'));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('coin_claim_surface')), findsNothing);
+    // Then it clears itself. One tap claimed the coins; no second tap is
+    // asked for before the conversation begins.
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.byKey(const ValueKey('coin_claim_surface')), findsNothing,
+        reason: 'the celebration leaves by itself, with no button to press');
+    expect(find.text('Collect and begin'), findsNothing);
     await _play(tester, limit: const Duration(seconds: 30));
     expect(await _delivered(), isNotEmpty,
-        reason: 'the conversation begins when the coins are collected');
+        reason: 'the conversation begins as the celebration clears');
 
     await _teardown(tester);
   });
@@ -699,7 +700,7 @@ void _entryGateTests() {
 
     expect(find.text(_enterButtonCoins), findsOneWidget,
         reason: 'still checking is not a no');
-    expect(find.text(_enterButton), findsNothing);
+    expect(find.text('Tap to Talk'), findsNothing);
 
     // Tapped before the read answers: the promise on the button is kept.
     await tester.tap(find.text(_enterButtonCoins));
@@ -772,28 +773,24 @@ void _entryGateTests() {
         reason: 'the daily still lands, on its own screen');
     await tester.pump(const Duration(milliseconds: 2400));
     expect(find.text('Dawn offering'), findsOneWidget);
-    await _play(tester, limit: const Duration(seconds: 60));
     expect(await _delivered(), isEmpty,
         reason: 'the opening waits behind the claim screen as before');
 
-    await tester.tap(find.text('Collect and begin'));
+    // A tap anywhere skips the rest of the celebration.
+    await tester.tap(find.byKey(const ValueKey('coin_claim_surface')));
     await tester.pump();
+    expect(find.byKey(const ValueKey('coin_claim_surface')), findsNothing);
     await _play(tester, limit: const Duration(seconds: 30));
     expect(await _delivered(), isNotEmpty);
 
     await _teardown(tester);
   });
 
-  testWidgets('entry-cta arm b hides the promise but never the coins',
+  testWidgets('with coins off there is no card at all, and never "Tap to Talk"',
       (tester) async {
-    // The experiment varies ONLY the first-screen ask: arm b gets the
-    // original invitation with no coins word on it, and the tap must still
-    // grant and still raise the claim screen — as a surprise. The bug this
-    // catches: gating the claim on the button's copy instead of the wallet,
-    // which would quietly turn arm b into a no-coins arm and make the test
-    // answer a different question than the one that was decided.
-    AppConfig.debugVariantOverride = '${AppConfig.entryCtaExperiment}:b';
-    addTearDown(() => AppConfig.debugVariantOverride = null);
+    // The card's only job is the coins claim. A server that has switched
+    // coins off has nothing to hand over, so the visitor goes straight into
+    // the conversation. The old fallback card, "Tap to Talk", is retired.
     tester.view.physicalSize = const Size(390, 844) * 3.0;
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -802,7 +799,7 @@ void _entryGateTests() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          coinWalletProvider.overrideWith(_SeededWalletNotifier.new),
+          coinWalletProvider.overrideWith(_OffWalletNotifier.new),
         ],
         child: const MaterialApp(
           home: ChatScreen(scenario: _scenario, characterId: 'odysseus'),
@@ -811,27 +808,14 @@ void _entryGateTests() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1));
-
-    // The card is the pre-coins one, wallet live or not.
-    expect(find.text(_enterButton), findsOneWidget,
-        reason: 'arm b is shown the original invitation');
-    expect(find.text(_enterButtonCoins), findsNothing,
-        reason: 'no coins word may reach arm b before the tap');
-    expect(find.textContaining('Claim your coins'), findsNothing);
-    expect(find.textContaining('would like to talk to you'), findsOneWidget);
-
-    // But the tap pays exactly like arm a.
-    await tester.tap(find.text(_enterButton));
     await tester.pump();
-    expect(find.byKey(const ValueKey('coin_claim_surface')), findsOneWidget,
-        reason: "arm b's coins arrive as a surprise, not not at all");
-    await tester.pump(const Duration(milliseconds: 2400));
-    expect(find.text('+100'), findsOneWidget,
-        reason: 'the payout is identical across arms — copy is the variable');
 
-    await tester.tap(find.text('Collect and begin'));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('coin_claim_surface')), findsNothing);
+    expect(find.byKey(const ValueKey('entry_gate_surface')), findsNothing);
+    expect(find.text('Tap to Talk'), findsNothing);
+    expect(find.text(_enterButtonCoins), findsNothing);
+    await _play(tester, limit: const Duration(seconds: 30));
+    expect(await _delivered(), isNotEmpty,
+        reason: 'the opening starts without a tap');
 
     await _teardown(tester);
   });
@@ -868,13 +852,13 @@ void _entryGateTests() {
     expect(tester.takeException(), isNull,
         reason: 'a RenderFlex overflow here is a screen with no way out');
 
-    // The button is not merely in the tree — it is on the glass, above the
-    // bottom edge, which is the part an overflow would break.
-    final button = tester.getRect(find.text('Collect and begin'));
-    expect(button.bottom, lessThanOrEqualTo(560));
-    expect(button.top, greaterThanOrEqualTo(0));
+    // The foot of the screen is on the glass, above the bottom edge, which
+    // is the part an overflow would break.
+    final foot = tester.getRect(find.textContaining('Balance:'));
+    expect(foot.bottom, lessThanOrEqualTo(560));
+    expect(foot.top, greaterThanOrEqualTo(0));
 
-    await tester.tap(find.text('Collect and begin'));
+    await tester.tap(find.byKey(const ValueKey('coin_claim_surface')));
     await tester.pump();
     expect(find.byKey(const ValueKey('coin_claim_surface')), findsNothing);
 
@@ -914,7 +898,7 @@ void _entryGateTests() {
     await mountAndClaim(tester);
     expect(find.textContaining('dawn in a row'), findsNothing,
         reason: 'one day is not a streak');
-    await tester.tap(find.text('Collect and begin'));
+    await tester.tap(find.byKey(const ValueKey('coin_claim_surface')));
     await tester.pump(const Duration(seconds: 5));
     await _teardown(tester);
 
@@ -925,7 +909,7 @@ void _entryGateTests() {
     expect(find.text('3rd dawn in a row'), findsOneWidget);
 
     _SeededWalletNotifier.streakDays = 0;
-    await tester.tap(find.text('Collect and begin'));
+    await tester.tap(find.byKey(const ValueKey('coin_claim_surface')));
     await tester.pump(const Duration(seconds: 5));
     await _teardown(tester);
   });
@@ -1079,8 +1063,9 @@ void _entryGateTests() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [coinWalletProvider.overrideWith(_NewWalletNotifier.new)],
+        child: const MaterialApp(
           home: ChatScreen(
             scenario: _scenario,
             characterId: 'odysseus',
@@ -1149,8 +1134,9 @@ void _entryGateTests() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [coinWalletProvider.overrideWith(_NewWalletNotifier.new)],
+        child: const MaterialApp(
           home: ChatScreen(
             scenario: 'Hercules (Son of Zeus)',
             characterId: 'hercules',
@@ -1254,6 +1240,7 @@ void _entryGateTests() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     Widget build(String scenario, String id) => ProviderScope(
+          overrides: [coinWalletProvider.overrideWith(_NewWalletNotifier.new)],
           child: MaterialApp(
             home: ChatScreen(scenario: scenario, characterId: id),
           ),
@@ -1298,8 +1285,9 @@ void _entryGateTests() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [coinWalletProvider.overrideWith(_NewWalletNotifier.new)],
+        child: const MaterialApp(
           home: ChatScreen(
             scenario: 'Hercules (Son of Zeus)',
             characterId: 'hercules',
@@ -1386,8 +1374,9 @@ void _entryGateTests() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [coinWalletProvider.overrideWith(_NewWalletNotifier.new)],
+        child: const MaterialApp(
           home: ChatScreen(
             scenario: 'Zeus (King (of the Gods))',
             characterId: 'zeus',
@@ -1420,8 +1409,9 @@ void _entryGateTests() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [coinWalletProvider.overrideWith(_NewWalletNotifier.new)],
+        child: const MaterialApp(
           home: ChatScreen(
             scenario: 'Hercules (Son of Zeus)',
             characterId: 'hercules',
@@ -1452,12 +1442,10 @@ void _entryGateTests() {
         findsOneWidget);
     expect(find.byIcon(Icons.touch_app_outlined), findsWidgets);
 
-    // No wallet is enabled here, so the card is in its dark-build form: the
-    // original per-character invitation and 'Tap to Talk'. The coins copy is
-    // covered by the claim-payout test, which seeds an enabled wallet.
+    // The card has one form, the coins promise. There is no other card.
     expect(
-      find.text('Hercules would like to talk to you,\n'
-          'and understand your journey'),
+      find.text('Claim your coins for the Greek-themed\n'
+          'Mythos Live interactive story adventure'),
       findsOneWidget,
     );
     expect(find.text(_enterButton), findsOneWidget);
@@ -1499,8 +1487,9 @@ void _entryGateTests() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [coinWalletProvider.overrideWith(_NewWalletNotifier.new)],
+        child: const MaterialApp(
           home: ChatScreen(
             scenario: _scenario,
             characterId: 'odysseus',
@@ -1598,6 +1587,28 @@ class _DailyPendingWalletNotifier extends CoinWalletNotifier {
         CoinWalletState(enabled: true, balance: 60, lifetimeEarned: 140));
     return const [CoinGrant('daily', 20)];
   }
+}
+
+/// The default wallet in this file: coins are live, so the entry card comes
+/// up, but there is nothing to claim, so its tap goes straight into the
+/// story with no claim screen in the way.
+class _NewWalletNotifier extends CoinWalletNotifier {
+  @override
+  Future<CoinWalletState?> build() async =>
+      const CoinWalletState(enabled: true, balance: 0);
+
+  @override
+  Future<List<CoinGrant>> claim() async => const [];
+}
+
+/// A wallet the server has switched off: no coins, so no entry card.
+class _OffWalletNotifier extends CoinWalletNotifier {
+  @override
+  Future<CoinWalletState?> build() async =>
+      const CoinWalletState(enabled: false, balance: 0);
+
+  @override
+  Future<List<CoinGrant>> claim() async => const [];
 }
 
 /// A fresh visitor: enabled, but empty until they TAP. build() is the

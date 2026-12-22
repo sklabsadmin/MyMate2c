@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import 'mythos_coin.dart';
 
-/// The coin balance, as a small gold pill: ● 120.
+/// The coin balance, as a small gold pill: the coin and 120.
 ///
 /// Gold because gold is already this app's "the one thing that does anything"
 /// colour — the Tap to Talk button, the epithets, the avatar ring — and a
@@ -41,7 +42,7 @@ class CoinChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.paid, size: compact ? 14 : 16, color: AppTheme.goldInkColor),
+              MythosCoin(size: compact ? 14 : 16),
               const SizedBox(width: 5),
               // AnimatedSwitcher so a grant reads as the number changing,
               // not the whole header repainting.

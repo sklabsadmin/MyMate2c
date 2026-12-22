@@ -3428,6 +3428,13 @@ async function coinWalletState(db, userId) {
         .map((row) => ({ item: row.item, ref: row.ref, at: row.given_at }));
     const prices = {};
     for (const [item, gift] of Object.entries(COINS.gifts)) prices[item] = gift.price;
+    // Which once-only faucets this wallet has already had, so the sheet can
+    // tick them off instead of advertising a bonus that will not pay again.
+    const { results: onceRows } = await db.prepare(`
+        SELECT DISTINCT reason FROM coin_ledger
+        WHERE user_id = ? AND kind = 'grant' AND reason IN ('link', 'profile')
+    `).bind(userId).all();
+    const collected = (onceRows || []).map((row) => row.reason);
     return {
         balance,
         lifetime_earned: wallet ? Number(wallet.lifetime_earned) : 0,
@@ -3461,6 +3468,12 @@ async function coinWalletState(db, userId) {
         // screen's streak line. Counted from the ledger every read, so it can
         // never disagree with what was actually claimed.
         streak_days: await coinStreakDays(db, userId),
+        // The once-only faucets already had (link, profile), and the user's
+        // own local date of their last daily, for the sheet's checklist. The
+        // client compares the date with its own calendar; the server cannot
+        // know what "today" is where they are.
+        collected,
+        last_daily_on: wallet && wallet.last_daily_on ? String(wallet.last_daily_on) : null,
         recent: recent || [],
     };
 }

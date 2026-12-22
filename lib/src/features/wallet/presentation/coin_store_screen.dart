@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -322,6 +323,10 @@ class _CoinStoreScreenState extends ConsumerState<CoinStoreScreen> {
       case _Phase.loading:
         return const Center(child: CircularProgressIndicator(color: AppTheme.primaryColor));
       case _Phase.unavailable:
+        // The website before its checkout is switched on: not a broken
+        // store, a store still to open. Point at the free coins instead of
+        // "try again later" (Adam, 2026-12-19).
+        if (kIsWeb) return _comingSoon();
         return _notice(
           'The store is not open on this device right now.',
           'Coin packs are bought through the App Store. Please try again later.',
@@ -424,6 +429,61 @@ class _CoinStoreScreenState extends ConsumerState<CoinStoreScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// The web store before it opens: what is coming, and the free coins to
+  /// be had meanwhile, with the open ones one tap away.
+  Widget _comingSoon() {
+    final wallet = ref.watch(coinWalletProvider).value;
+    final grants = wallet?.grantValues ?? const <String, int>{};
+    final authed = ref.watch(authProvider).value?.authenticated ?? false;
+    final collected = wallet?.collected;
+    final linkOpen = AuthNotifier.signInAvailable &&
+        !authed &&
+        !(collected?.contains('link') ?? false);
+    final profileOpen = !(collected?.contains('profile') ?? false);
+    String amount(String key) =>
+        grants[key] == null ? '' : ' (+${grants[key]})';
+    final bodyStyle =
+        GoogleFonts.lato(color: AppTheme.mutedInkColor, fontSize: 14, height: 1.4);
+    final linkStyle = GoogleFonts.lato(
+        color: AppTheme.primaryColor, fontWeight: FontWeight.w600);
+    return Center(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Coin packs are coming to the website soon',
+                key: const ValueKey('store_coming_soon'),
+                textAlign: TextAlign.center,
+                style: GoogleFonts.lato(
+                    color: _ink, fontSize: 22, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            Text(
+              'Until then, coins are free to earn: come back each day'
+              '${amount('daily')}, and every reply in a conversation pays'
+              '${amount('reply')}.',
+              textAlign: TextAlign.center,
+              style: bodyStyle,
+            ),
+            if (linkOpen || profileOpen) const SizedBox(height: 14),
+            if (linkOpen)
+              TextButton(
+                key: const ValueKey('store_earn_link'),
+                onPressed: () => showSignInSheet(context, ref),
+                child: Text('Sign in${amount('link')}', style: linkStyle),
+              ),
+            if (profileOpen)
+              TextButton(
+                key: const ValueKey('store_earn_profile'),
+                onPressed: () => context.go('/my-profile'),
+                child: Text('Complete your profile${amount('profile')}',
+                    style: linkStyle),
+              ),
+          ],
         ),
       ),
     );
